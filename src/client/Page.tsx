@@ -17,11 +17,11 @@ type OnFine = (keys: string[], what: string) => Promise<void>;
 type Pointed = { kind: "item" | "unlisted" | "slip"; index: number };
 type Pointing = (kind: Pointed["kind"], index: number) => object;
 
-type Props = { recipe: Shelved; settings: Settings; onCheck: (check: Check) => void; onFine: OnFine; onSettings: OnSettings; tagging?: Tagging };
+type Props = { recipe: Shelved; settings: Settings; onCheck: (check: Check) => void; onFine: OnFine; onSettings: OnSettings; tagging?: Tagging; finishing?: { begun: boolean; onFinish: () => void } | null };
 // Left out where the tags are only shown.
 type Tagging = { known: string[]; onTags: (tags: string[], label: string) => void };
 
-export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging }: Props) {
+export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging, finishing }: Props) {
   const [hovered, setHovered] = useState<Pointed | null>(null);
   // A click holds the mark, since a long step may need scrolling to.
   const [held, setHeld] = useState<Pointed | null>(null);
@@ -81,7 +81,16 @@ export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging }:
           {!tagging && <Field name="Tags">{recipe.tags.map(nameOfTag).join(", ")}</Field>}
         </dl>
         {tagging && <Tags tags={recipe.tags} sources={settings.sources} {...tagging} />}
-        {recipe.missing.length > 0 && <p className="pencil needs">Needs {missingOf(recipe)}</p>}
+        {(recipe.missing.length > 0 || finishing) && (
+          <div className="needs">
+            {recipe.missing.length > 0 && <p className="pencil">Needs {missingOf(recipe)}</p>}
+            {finishing && (
+              <button type="button" className="press" onClick={finishing.onFinish}>
+                {finishing.begun ? "Open your draft" : "Finish it"}
+              </button>
+            )}
+          </div>
+        )}
         {recipe.intro.map((line, i) => (
           <p key={i}>
             <Words line={line} />

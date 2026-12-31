@@ -631,8 +631,16 @@ progress::-webkit-progress-value {
 }
 
 .needs {
-  margin-top: var(--square);
+  display: flex;
+  align-items: center;
+  gap: var(--square);
+  min-height: calc(var(--square) * 1.5);
+  margin-top: calc(var(--square) / 2);
   font: 500 17px / var(--square) var(--printed);
+}
+
+.needs .press {
+  background: var(--paper);
 }
 
 .check {
@@ -1059,6 +1067,40 @@ mark {
 .rough .press {
   margin-top: calc(var(--square) / 2);
   background: var(--paper);
+}
+
+.interview {
+  margin-bottom: calc(var(--square) * 1.5);
+  padding: calc(var(--square) / 2) 0;
+  border-block: 1px solid var(--ink);
+}
+
+.interview label {
+  display: block;
+  margin-bottom: calc(var(--square) / 2);
+}
+
+.interview label span {
+  font: 500 17px / var(--square) var(--printed);
+}
+
+.interview textarea {
+  min-height: var(--square);
+  background: linear-gradient(var(--faded), var(--faded)) 0 calc(100% - 1px) / 100% 1px no-repeat;
+}
+
+.interview div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.interview .press {
+  background: var(--paper);
+}
+
+.asked {
+  margin-bottom: var(--square);
 }
 
 .draft .more {

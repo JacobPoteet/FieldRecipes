@@ -22,7 +22,8 @@ const letters = (word: string) => [...word].sort().join("");
 const isTypo = (from: string, to: string) => letters(from) === letters(to) || (from[0] === to[0] && (from.length < 5 ? distance(from, to) <= 1 : isNear(from, to)));
 
 const UNITS: Record<string, string> = { tbsp: "tablespoon", tbs: "tablespoon", tbl: "tablespoon", t: "teaspoon", tsp: "teaspoon", c: "cup", oz: "ounce", lb: "pound", g: "gram", min: "minute", hr: "hour", sec: "second", pkg: "package", qt: "quart", pt: "pint" };
-const LITTLE = new Set("a an the of to in on it is are and or with into for at then until them".split(" "));
+// Words that hold others together and say nothing of their own.
+export const LITTLE = new Set("a an the of to in on it is are and or with into for at then until them".split(" "));
 
 // "T" is a tablespoon and "t" a teaspoon, so that one is read before its case
 // is lost.

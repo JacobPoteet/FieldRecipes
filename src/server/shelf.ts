@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { Check, Journal, Shelf, Shelved, Snapshot, Sync, Tagged } from "../shared/check.ts";
 import { diffRecipes, type RecipeDiff } from "../shared/diff.ts";
-import { bodyOf, DRAFT_ID, recipeOfDraft, type Draft, type Fields } from "../shared/draft.ts";
+import { bodyOf, DRAFT_ID, recipeOfDraft, type Answered, type Draft, type Fields } from "../shared/draft.ts";
 import { byName } from "../shared/match.ts";
 import { itemsOf, textOf, type Recipe } from "../shared/recipe.ts";
 import { settings, type Settings, type SettingsChange } from "../shared/settings.ts";
@@ -228,6 +228,14 @@ export class Shelves {
 
   sort(filed: Fields, rough: string): Promise<Fields> {
     return this.#scribe.sort(filed, rough);
+  }
+
+  ask(fields: Fields, talk: Answered[]): Promise<string[]> {
+    return this.#scribe.ask(fields, talk);
+  }
+
+  answer(fields: Fields, talk: Answered[]): Promise<Fields> {
+    return this.#scribe.answer(fields, talk);
   }
 
   tidy(fields: Fields): Promise<Tidied> {

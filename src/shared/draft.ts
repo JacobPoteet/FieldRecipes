@@ -13,6 +13,9 @@ const lines = z.array(line).max(500);
 export const fields = z.object({ title: line, yields: line, ingredients: lines, steps: lines, notes: lines });
 export type Fields = z.infer<typeof fields>;
 
+export const answered = z.object({ question: line, answer: line });
+export type Answered = z.infer<typeof answered>;
+
 export const DRAFT_ID = /^[0-9A-F]{32}$/;
 export const draft = fields.extend({
   // The id its entry will have, so that sending it twice still makes one.
@@ -27,8 +30,13 @@ export const draft = fields.extend({
   tags: z.array(z.string().min(1).max(100)).max(50),
   // The name of its file beside the draft.
   photo: z.string().regex(/^[\w.-]{1,120}$/).nullable(),
-  // Questions answered so far.
-  talk: z.array(z.object({ question: line, answer: line })).max(200),
+  // How many photos the entry it finishes has already.
+  photos: z.number().default(0),
+  // Questions answered so far. One he passed over has an empty answer, so that
+  // it is not asked again.
+  talk: z.array(answered).max(200),
+  // When he called it finished, for one that waits to go into its entry.
+  ready: z.number().nullable().default(null),
   // When it was thrown away or handed to Day One. It is kept either way.
   discarded: z.number().nullable(),
   sent: z.number().nullable(),
@@ -36,7 +44,7 @@ export const draft = fields.extend({
 export type Draft = z.infer<typeof draft>;
 
 export function newDraft(id: string, now: number, tags: string[]): Draft {
-  return { id, of: null, at: now, edited: now, rough: "", title: "", yields: "", ingredients: [], steps: [], notes: [], tags, photo: null, talk: [], discarded: null, sent: null };
+  return { id, of: null, at: now, edited: now, rough: "", title: "", yields: "", ingredients: [], steps: [], notes: [], tags, photo: null, photos: 0, talk: [], ready: null, discarded: null, sent: null };
 }
 
 export const isBlank = ({ title, yields, ingredients, steps, notes, rough, photo }: Draft): boolean => ![title, yields, rough, ...ingredients, ...steps, ...notes].some((text) => text.trim()) && !photo;
@@ -73,7 +81,8 @@ export function recipeOfDraft(from: Draft, extras: readonly string[] = []): Reci
   if (!title) missing.push("title");
   if (groups.every(({ items }) => items.length === 0)) missing.push("ingredients");
   if (steps.length === 0) missing.push("directions");
-  if (!from.photo) missing.push("photo");
+  const photos = from.photos + (from.photo ? 1 : 0);
+  if (photos === 0) missing.push("photo");
   return {
     id: from.id,
     at: from.at,
@@ -84,7 +93,7 @@ export function recipeOfDraft(from: Draft, extras: readonly string[] = []): Reci
     groups,
     steps: withAmounts(groups, steps),
     notes: kept(from.notes).map(lineOf),
-    photos: from.photo ? 1 : 0,
+    photos,
     tags: from.tags,
     missing,
     standing: standingOf(missing),
@@ -143,6 +152,7 @@ export function draftOf(recipe: Recipe, id: string, now: number): Draft {
   return {
     ...newDraft(id, now, recipe.tags),
     of: recipe.id,
+    photos: recipe.photos,
     title: recipe.title ?? "",
     yields: recipe.yields ?? "",
     ingredients: recipe.groups.flatMap(({ name, items }) => [...(name ? [`${name}:`] : []), ...items]),

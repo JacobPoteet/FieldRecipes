@@ -167,6 +167,24 @@ describe("Claude's help", () => {
     expect((await said<Problem>(post("/api/drafts/sort", { filed: none, rough: "Rolls" }))).fix).toBe("claude");
   });
 
+  test("interviews him from nothing until there is no more to ask", async () => {
+    const filed = { ...none, title: "Hash" };
+    writeFileSync(join(home, "signed-out"), "");
+    const first = await said<string[]>(post("/api/drafts/ask", { filed, talk: [] }));
+    expect(first).toHaveLength(2);
+    rmSync(join(home, "signed-out"));
+    const talk = [{ question: first[0]!, answer: "potatoes, 1 onion" }, { question: first[1]!, answer: "Chop it. Fry it" }];
+    const now = await said<Fields>(post("/api/drafts/answer", { filed, talk }));
+    expect(now).toEqual({ ...filed, ingredients: ["potatoes", "1 onion"], steps: ["Chop it", "Fry it"] });
+    const [next] = await said<string[]>(post("/api/drafts/ask", { filed: now, talk }));
+    expect(next).toBe("How long does it cook?");
+    const more = [{ question: next!, answer: "20 minutes" }];
+    expect((await said<Fields>(post("/api/drafts/answer", { filed: now, talk: more }))).steps).toEqual(["Chop it", "Fry it for 20 minutes"]);
+    expect(await said<string[]>(post("/api/drafts/ask", { filed: now, talk: [...talk, ...more] }))).toEqual([]);
+    // Passing on a question changes nothing, and needs no Claude.
+    expect(await said<Fields>(post("/api/drafts/answer", { filed: now, talk: [{ question: "x", answer: "" }] }))).toEqual(now);
+  });
+
   test("tidies, and asks", async () => {
     const { changes, questions } = await said<Tidied>(post("/api/drafts/tidy", { ...none, ingredients: ["2 tbsp oil"], steps: ["Heat teh oven", "Mix it; then bake it"] }));
     expect(changes.map(({ to, small }) => [to.length, small])).toEqual([[1, true], [1, true], [2, false]]);

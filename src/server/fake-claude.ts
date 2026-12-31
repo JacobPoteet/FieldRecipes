@@ -16,6 +16,8 @@ setTimeout(() => {
     process.exit(1);
   }
   if (recipe.includes("<rough>")) return answer(sorted(recipe.split("<rough>")[1]!.split("</rough>")[0]!));
+  if (recipe.includes("<asked>")) return answer({ questions: recipe.includes("How long") ? [] : ["How long does it cook?"] });
+  if (recipe.includes("<answers>")) return answer(answered());
   if (/^(title|yields|ingredient|step|note) \d+: /m.test(recipe)) return answer(tidied());
   const count = recipe.slice(recipe.indexOf("Ingredients"), recipe.indexOf("Directions")).match(/^\d+\. /gm)?.length ?? 0;
   const soup = recipe.includes("Weeknight Tomato Soup");
@@ -47,8 +49,22 @@ function sorted(rough: string) {
 
 // Corrects "teh" and "tbsp", splits a step at "; then", and asks how hot when
 // a step names the oven and no degrees.
+function linesIn() {
+  return [...recipe.matchAll(/^(title|yields|ingredient|step|note) (\d+): (.*)$/gm)].map(([, part, number, text]) => ({ part, number: Number(number), text: text! }));
+}
+
+// What goes in it is ingredients at the commas, how to make it is steps, and
+// how long goes on the end of the last step.
+function answered() {
+  const lines = linesIn();
+  const [of, told] = [(part: string) => lines.filter((line) => line.part === part).map(({ text }) => text), (about: string) => new RegExp(`Q: ${about}.*\\nA: (.*)`).exec(recipe)?.[1] ?? ""];
+  const [steps, long] = [[...of("step"), ...told("How do you").split(". ").filter(Boolean)], told("How long")];
+  if (long && steps.length > 0) steps.push(`${steps.pop()} for ${long}`);
+  return { title: of("title")[0] ?? "", yields: "", ingredients: [...of("ingredient"), ...told("What goes").split(", ").filter(Boolean)], steps, notes: of("note") };
+}
+
 function tidied() {
-  const lines = [...recipe.matchAll(/^(title|yields|ingredient|step|note) (\d+): (.*)$/gm)].map(([, part, number, text]) => ({ part, number: Number(number), text: text! }));
+  const lines = linesIn();
   return {
     changes: lines.flatMap(({ part, number, text }) => {
       const to = text.replace(/\bteh\b/g, "the").replace(/\btbsp\b/g, "tablespoons").split(/; then /);
