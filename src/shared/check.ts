@@ -43,6 +43,8 @@ export type Sync = { at: number | null; waiting: string[]; refused: string[]; kn
 // `changed` counts the recipes that differ from the snapshot before it.
 export type Snapshot = { id: string; at: number; name: string | null; by: "hand" | "app"; count: number; changed: number | null };
 
+export type Tagged = { tags: string[]; sync: Sync };
+
 export type Shelf = {
   settings: Settings;
   sync: Sync;

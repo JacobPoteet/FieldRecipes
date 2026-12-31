@@ -9,6 +9,7 @@ import { DraftPage, type How } from "./DraftPage.tsx";
 import { Page } from "./Page.tsx";
 import { goRound, uncheckedIn, type Round } from "./rounds.ts";
 import { SettingsPage } from "./SettingsPage.tsx";
+import { Sources } from "./Sources.tsx";
 import { Snapshots } from "./Snapshots.tsx";
 import { Typing } from "./typing.ts";
 import { History, type Steps } from "./undo.ts";
@@ -23,6 +24,7 @@ const FRESH_MS = 15_000;
 const SYNC_MS = 10 * 60_000;
 // Typing that stops for this long is one step to undo.
 const REST_MS = 1200;
+const TAGGED_MS = 15_000;
 
 export function App() {
   const [shelf, setShelf] = useState<Shelf | null>(null);
@@ -39,6 +41,8 @@ export function App() {
   const taken = useMemo(() => new History(setSteps), []);
   // False once a save has failed, until one works.
   const [saved, setSaved] = useState(true);
+  // When a tag was last changed, until the sync that sends it.
+  const [tagged, setTagged] = useState<number | null>(null);
   const stop = useRef(false);
   const page = useRef<HTMLElement>(null);
   // When the shelf was last asked for, and how often something on it changed
@@ -99,6 +103,14 @@ export function App() {
 
   // `busy` starts out as loading, for this.
   useEffect(() => void read().then((shelf) => (shelf.journal && shelf.settings.autoSync ? sync() : undefined), failed), [read, sync, failed]);
+  useEffect(() => {
+    if (tagged === null || busy !== null || going || !live.current?.settings.autoSync) return;
+    const later = setTimeout(() => {
+      setTagged(null);
+      void sync();
+    }, TAGGED_MS);
+    return () => clearTimeout(later);
+  }, [tagged, busy, going, sync]);
   useEffect(() => {
     const follow = () => setOpen(fromHash());
     // Something may have changed in Day One meanwhile. A failure here keeps
@@ -224,6 +236,26 @@ export function App() {
     return taken.do({ label, redo: () => mark(keys), undo: () => mark(fine) });
   };
 
+  // Tags go to Day One a little after the last one, so that tagging many is
+  // one sync.
+  const onTags = ({ id, tags }: Shelved, to: string[], label: string) => {
+    const put = async (next: string[], before: string[]) => {
+      change(id, { tags: next });
+      try {
+        const { sync } = await api.tag(id, next);
+        setShelf((shelf) => shelf && { ...shelf, sync });
+        setTagged(Date.now());
+      } catch (error) {
+        change(id, { tags: before });
+        throw error;
+      }
+    };
+    // Shown at once: Day One's tool takes a moment, and the next recipe should
+    // not wait for it.
+    change(id, { tags: to });
+    void taken.do({ label, redo: () => put(to, tags), undo: () => put(tags, to) }).catch(failed);
+  };
+
   const checkAll = async () => {
     stop.current = false;
     setHalted(null);
@@ -238,7 +270,7 @@ export function App() {
   const own = open?.startsWith("/") ? open : null;
   const draft = shelf?.drafts.find(({ id }) => id === open) ?? null;
   const known = tagsIn(shelf?.recipes ?? []).map(({ tag }) => tag);
-  const recipe = !shelf || own || draft ? null : (shelf.recipes.find(({ id }) => id === open) ?? sectionsOf(shelf.recipes, shelf.settings.sort, shelf.settings.reversed)[0]?.recipes[0] ?? null);
+  const recipe = !shelf || own || draft ? null : (shelf.recipes.find(({ id }) => id === open) ?? sectionsOf(shelf.recipes, shelf.settings)[0]?.recipes[0] ?? null);
 
   return (
     <div className="book">
@@ -286,8 +318,10 @@ export function App() {
             onCheck={(check) => change(recipe.id, { check })}
             onFine={(keys, what) => onFine(recipe, keys, `${what} in ${nameOf(recipe)}`)}
             onSettings={onSettings}
+            tagging={{ known, onTags: (tags, label) => onTags(recipe, tags, `${label} on ${nameOf(recipe)}`) }}
           />
         )}
+        {shelf && own === "/sources" && <Sources recipes={shelf.recipes} settings={shelf.settings} onTags={onTags} />}
         {shelf && own === "/settings" && <SettingsPage shelf={shelf} onSettings={onSettings} />}
         {shelf?.journal && own === "/snapshots" && <Snapshots shelf={shelf} onOpen={turnTo} />}
         {!shelf && busy && <p className="blank">Reading your recipes.</p>}

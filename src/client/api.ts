@@ -1,4 +1,4 @@
-import type { Check, Journal, Problem, Shelf, Snapshot } from "../shared/check.ts";
+import type { Check, Journal, Problem, Shelf, Snapshot, Tagged } from "../shared/check.ts";
 import type { RecipeDiff } from "../shared/diff.ts";
 import type { Draft, Fields } from "../shared/draft.ts";
 import type { Settings, SettingsChange } from "../shared/settings.ts";
@@ -38,6 +38,7 @@ export const api = {
   check: (id: string) => ask<Check>("/api/check", { id }),
   // Every finding of the recipe that is fine as it is.
   fine: (id: string, keys: string[]) => ask<string[]>("/api/fine", { id, keys }),
+  tag: (id: string, tags: string[]) => ask<Tagged>("/api/tags", { id, tags }),
   putDraft: (draft: Draft) => ask<Draft>("/api/drafts", draft),
   send: (id: string) => ask<Shelf>("/api/drafts/send", { id }),
   sort: ({ title, yields, ingredients, steps, notes }: Fields, rough: string) => ask<Fields>("/api/drafts/sort", { filed: { title, yields, ingredients, steps, notes }, rough }),

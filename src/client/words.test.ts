@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { Shelved } from "../shared/check.ts";
+import type { Settings } from "../shared/settings.ts";
 import { dayOf, finds, matchOf, missingOf, piecesOf, sectionsOf } from "./words.ts";
 
 test("marks cut a line across its own bold", () => {
@@ -34,7 +35,7 @@ test("a slip's fix comes once, at its end, however it is cut", () => {
 });
 
 const shelved = (title: string | null, day: string, standing: Shelved["standing"] = "complete") => ({ title, at: Date.parse(day), zone: "UTC", standing }) as Shelved;
-const listed = (...order: Parameters<typeof sectionsOf>) => sectionsOf(...order).map(({ label, recipes }) => [label, recipes.map(({ title }) => title)]);
+const listed = (recipes: Shelved[], sort: Settings["sort"], reversed: boolean) => sectionsOf(recipes, { sort, reversed, sources: ["#Mom", "#Web"] }).map(({ label, recipes }) => [label, recipes.map(({ title }) => title)]);
 
 test("the index goes by status, date or name, either way round", () => {
   const all = [shelved("chili", "2024-05-01"), shelved("Éclairs", "2026-01-02", "empty"), shelved(null, "2025-03-03"), shelved("Beans", "2026-02-02")];
@@ -44,6 +45,12 @@ test("the index goes by status, date or name, either way round", () => {
   expect(listed(all, "date", true)).toEqual([["2024", ["chili"]], ["2025", [null]], ["2026", ["Éclairs", "Beans"]]]);
   expect(listed(all, "name", false)).toEqual([[null, ["Beans", "chili", "Éclairs", null]]]);
   expect(listed(all, "name", true)).toEqual([[null, ["Éclairs", "chili", "Beans", null]]]);
+});
+
+test("the index goes by where each recipe is from, the unsorted ones last", () => {
+  const all = [["Pie", "#Recipe", "#Web"], ["Hash", "#Recipe"], ["Chili", "#Mom", "#Web"], ["Bread", "#Web"]].map(([title, ...tags]) => ({ ...shelved(title!, "2026-01-01"), tags }));
+  expect(listed(all, "source", false)).toEqual([["Mom", ["Chili"]], ["Web", ["Bread", "Pie"]], ["No source yet", ["Hash"]]]);
+  expect(listed(all, "source", true).map(([label]) => label)).toEqual(["Web", "Mom", "No source yet"]);
 });
 
 test("it only says the two match when that is known", () => {

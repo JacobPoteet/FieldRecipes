@@ -18,3 +18,6 @@ export function tagsIn(recipes: readonly { tags: string[] }[]): { tag: string; c
   for (const { tags } of recipes) for (const tag of new Set(tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
+
+// Where a recipe is from: the first of the source tags it has.
+export const sourceOf = (tags: readonly string[], sources: readonly string[]): string | null => sources.find((source) => tags.includes(source)) ?? null;

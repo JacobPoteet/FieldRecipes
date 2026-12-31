@@ -3,9 +3,11 @@ import { openIn, textAt, type Check, type Finding, type Part, type Problem, type
 import { amountIn, figuresIn, remarkIn } from "../shared/amounts.ts";
 import { isExtra, itemsOf, type Group, type Line } from "../shared/recipe.ts";
 import { without, type Settings } from "../shared/settings.ts";
+import { nameOfTag } from "../shared/tags.ts";
 import { api, problemOf } from "./api.ts";
 import { Icon } from "./icons.tsx";
 import type { OnSettings } from "./SettingsPage.tsx";
+import { Tags } from "./Tags.tsx";
 import { capital, dayOf, missingOf, nameOf, piecesOf, type Mark } from "./words.ts";
 
 // `what` says in a few words what was marked, for the undo button.
@@ -15,9 +17,11 @@ type OnFine = (keys: string[], what: string) => Promise<void>;
 type Pointed = { kind: "item" | "unlisted" | "slip"; index: number };
 type Pointing = (kind: Pointed["kind"], index: number) => object;
 
-type Props = { recipe: Shelved; settings: Settings; onCheck: (check: Check) => void; onFine: OnFine; onSettings: OnSettings };
+type Props = { recipe: Shelved; settings: Settings; onCheck: (check: Check) => void; onFine: OnFine; onSettings: OnSettings; tagging?: Tagging };
+// Left out where the tags are only shown.
+type Tagging = { known: string[]; onTags: (tags: string[], label: string) => void };
 
-export function Page({ recipe, settings, onCheck, onFine, onSettings }: Props) {
+export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging }: Props) {
   const [hovered, setHovered] = useState<Pointed | null>(null);
   // A click holds the mark, since a long step may need scrolling to.
   const [held, setHeld] = useState<Pointed | null>(null);
@@ -74,8 +78,9 @@ export function Page({ recipe, settings, onCheck, onFine, onSettings }: Props) {
           <Field name="Date">{dayOf(recipe, "long")}</Field>
           <Field name="Yields">{recipe.yields}</Field>
           <Field name="Photos">{recipe.photos > 0 ? String(recipe.photos) : null}</Field>
-          <Field name="Tags">{recipe.tags.map((tag) => tag.replace(/^#/, "")).join(", ")}</Field>
+          {!tagging && <Field name="Tags">{recipe.tags.map(nameOfTag).join(", ")}</Field>}
         </dl>
+        {tagging && <Tags tags={recipe.tags} sources={settings.sources} {...tagging} />}
         {recipe.missing.length > 0 && <p className="pencil needs">Needs {missingOf(recipe)}</p>}
         {recipe.intro.map((line, i) => (
           <p key={i}>

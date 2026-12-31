@@ -11,7 +11,8 @@
 I keep my recipes in [Day One](https://dayoneapp.com), so I can read them on my phone and have them printed as a book. A lot of them are a photo and a title I meant to come back to. Field Recipes is a Windows app that sorts out which ones need work and what they need.
 
 - **New recipes** start as rough notes, typed or pasted. Claude sorts them into place and tidies them: small fixes go in and are shown, a rewording waits for you to take it, and a missing time or amount comes back as a question. Then the recipe goes to Day One with its photo and tags.
-- **The index** sorts by status, date or name, and marks what each recipe lacks.
+- **The index** sorts by status, date, name or where a recipe is from, filters by tag, and marks what each recipe lacks.
+- **Hashtags** say whose recipe it is: mom's, a website's, a book's or yours. Tag one on its page, or go through the untagged ones with the number keys.
 - **The check** goes both ways. It circles an ingredient the directions never use, and underlines a food the directions call for that the list lacks.
 - **Spelling slips** get a red pencil too. Claude marks the word and what it should be, and leaves the way you write alone.
 - **Meant it that way?** Mark a finding as fine and it stays quiet, even after you edit the recipe.
@@ -21,7 +22,7 @@ I keep my recipes in [Day One](https://dayoneapp.com), so I can read them on my 
 - **A line between this PC and Day One** shows whether they hold the same recipes: whole when they match, dashed when nobody has looked lately, broken when the sync failed.
 - **Undo** takes back anything you do in the app, with Ctrl+Z.
 
-The app adds the recipes you send, and never changes an entry that is there. It opens one journal: the one called Recipes, or the one you pick. It syncs when you open it, as `dayone sync` does, which also sends anything another program left waiting. You can turn that off in the settings.
+The app adds the recipes you send and changes the tags you change, and never the words of an entry that is there. It opens one journal: the one called Recipes, or the one you pick. It syncs when you open it, as `dayone sync` does, which also sends anything another program left waiting. You can turn that off in the settings.
 
 ## Set up
 

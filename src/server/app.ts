@@ -14,6 +14,7 @@ import { SnapshotError } from "./snapshots.ts";
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d+)?$/i;
 const one = z.strictObject({ id: z.string().min(1).max(200) });
 const mark = one.extend({ keys: z.array(z.string().min(1).max(2000)).max(500) });
+const tag = one.extend({ tags: z.array(z.string().trim().min(1).max(100)).max(50) });
 const sort = z.strictObject({ filed: fields, rough: z.string().trim().min(1).max(100_000) });
 const snap = z.strictObject({ name: z.string().trim().max(80).nullable() });
 const snapshot = z.string().regex(/^\d{15}-[0-9a-f]{4}$/);
@@ -51,6 +52,10 @@ export function createApp(shelves: Shelves, client: string | null): Hono {
   app.post("/api/fine", async (c) => {
     const { id, keys } = mark.parse(await c.req.json());
     return c.json(await shelves.mark(id, keys));
+  });
+  app.post("/api/tags", async (c) => {
+    const { id, tags } = tag.parse(await c.req.json());
+    return c.json(await shelves.tag(id, tags));
   });
   app.post("/api/drafts", async (c) => c.json(await shelves.putDraft(draft.parse(await c.req.json()))));
   app.post("/api/drafts/send", async (c) => c.json(await shelves.send(one.parse(await c.req.json()).id)));

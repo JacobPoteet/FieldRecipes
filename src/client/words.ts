@@ -1,6 +1,7 @@
 import type { Shelved, Spot, Sync } from "../shared/check.ts";
 import type { Line, Part, Recipe, Run, Standing } from "../shared/recipe.ts";
-import type { Sort } from "../shared/settings.ts";
+import type { Settings } from "../shared/settings.ts";
+import { nameOfTag, sourceOf } from "../shared/tags.ts";
 
 // The words and small sums the pages share.
 
@@ -61,8 +62,9 @@ const byName = (a: Recipe, b: Recipe) => Number(!a.title) - Number(!b.title) || 
 
 // The index in the order asked for, under its headings. Untitled ones come last
 // by name, either way round.
+export const NO_SOURCE = "No source yet";
 export type Section = { label: string | null; recipes: Shelved[] };
-export function sectionsOf(recipes: readonly Shelved[], sort: Sort, reversed: boolean): Section[] {
+export function sectionsOf(recipes: readonly Shelved[], { sort, reversed, sources }: Pick<Settings, "sort" | "reversed" | "sources">): Section[] {
   const turned = <T,>(list: T[]) => (reversed ? list.reverse() : list);
   if (sort === "name") {
     const sorted = [...recipes].sort(byName);
@@ -71,6 +73,11 @@ export function sectionsOf(recipes: readonly Shelved[], sort: Sort, reversed: bo
   }
   const latest = [...recipes].sort((a, b) => b.at - a.at);
   if (sort === "status") return turned(STANDINGS.map(({ standing, label }): Section => ({ label, recipes: latest.filter((recipe) => recipe.standing === standing) }))).filter((section) => section.recipes.length > 0);
+  if (sort === "source") {
+    const from = (source: string | null) => recipes.filter(({ tags }) => sourceOf(tags, sources) === source).sort(byName);
+    const known = turned(sources.map((source): Section => ({ label: nameOfTag(source), recipes: from(source) })));
+    return [...known, { label: NO_SOURCE, recipes: from(null) }].filter((section) => section.recipes.length > 0);
+  }
   const years = new Map<string, Shelved[]>();
   for (const recipe of turned(latest)) {
     const year = /\d{4}$/.exec(dayOf(recipe, "long"))![0];

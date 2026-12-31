@@ -1,13 +1,14 @@
 import { useId, useState, type KeyboardEvent } from "react";
-import { nameOfTag, tagFrom } from "../shared/tags.ts";
+import { nameOfTag, sourceOf, tagFrom } from "../shared/tags.ts";
 import { Icon } from "./icons.tsx";
 
 type Props = { tags: string[]; known: string[]; sources: string[]; onTags: (tags: string[], label: string) => void };
 
-// A recipe's tags. The ones that say where a recipe is from are always there
-// to press, since each recipe has one.
+// A recipe's tags. The ones that say where it is from are there to press until
+// it has one.
 export function Tags({ tags, known, sources, onTags }: Props) {
   const [typed, setTyped] = useState("");
+  const source = sourceOf(tags, sources);
   const list = useId();
   const add = (text: string) => {
     const tag = tagFrom(text, [...tags, ...sources, ...known]);
@@ -29,8 +30,8 @@ export function Tags({ tags, known, sources, onTags }: Props) {
           <Icon name="cross" />
         </button>
       ))}
-      {sources.map((tag) => (
-        <button key={tag} type="button" className={tags.includes(tag) ? "tag on" : "tag"} aria-pressed={tags.includes(tag)} onClick={() => (tags.includes(tag) ? remove(tag) : onTags([...tags.filter((each) => !sources.includes(each)), tag], `tag ${nameOfTag(tag)}`))}>
+      {sources.filter((tag) => source === null || tags.includes(tag)).map((tag) => (
+        <button key={tag} type="button" className={tags.includes(tag) ? "tag on" : "tag"} aria-pressed={tags.includes(tag)} onClick={() => (tags.includes(tag) ? remove(tag) : onTags([...tags, tag], `tag ${nameOfTag(tag)}`))}>
           {nameOfTag(tag)}
         </button>
       ))}

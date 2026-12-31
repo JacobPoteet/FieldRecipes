@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // What the settings page changes, kept in settings.json. Each one falls back by
 // itself, so an old file or a bad value never costs the rest.
-export const SORTS = ["status", "date", "name"] as const;
+export const SORTS = ["status", "date", "name", "source"] as const;
 export type Sort = (typeof SORTS)[number];
 
 export const settings = z.object({

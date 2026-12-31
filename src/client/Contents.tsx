@@ -2,11 +2,12 @@ import { useDeferredValue, useRef, useState, type KeyboardEvent } from "react";
 import { openIn, type Problem, type Shelf, type Shelved } from "../shared/check.ts";
 import { recipeOfDraft } from "../shared/draft.ts";
 import { SORTS, type SettingsChange } from "../shared/settings.ts";
+import { nameOfTag, sourceOf, tagsIn } from "../shared/tags.ts";
 import { Icon } from "./icons.tsx";
 import { uncheckedIn, type Round } from "./rounds.ts";
 import { SyncMark, type Syncing } from "./SyncMark.tsx";
 import type { Steps } from "./undo.ts";
-import { capital, dayOf, finds, missingOf, nameOf, sectionsOf } from "./words.ts";
+import { capital, dayOf, finds, missingOf, nameOf, NO_SOURCE, sectionsOf } from "./words.ts";
 
 type Checking = { round: Round | null; going: boolean; halted: Problem | null; onStart: () => void; onStop: () => void; onSignIn: () => void };
 type Undoing = { steps: Steps; onUndo: () => void; onRedo: () => void };
@@ -15,11 +16,17 @@ type Props = { shelf: Shelf | null; open: string | null; news: ReadonlySet<strin
 // The inside of the cover: every recipe in the book, and how the book stands.
 export function Contents({ shelf, open, news, checking, syncing, undoing, onNew, onOpen, onSort }: Props) {
   const [wanted, setWanted] = useState("");
+  const [tag, setTag] = useState<string | null>(null);
   const search = useDeferredValue(wanted.trim());
   const list = useRef<HTMLElement>(null);
   const recipes = shelf?.recipes ?? [];
-  const { sort, reversed } = shelf?.settings ?? { sort: "status", reversed: false };
-  const sections = sectionsOf(recipes.filter((recipe) => finds(recipe, search)), sort, reversed);
+  const order = shelf?.settings ?? { sort: "status" as const, reversed: false, sources: [] };
+  const { sort, reversed, sources } = order;
+  const tags = tagsIn(recipes);
+  // A tag that no recipe has any more filters nothing.
+  const wants = tag !== null && tags.some((each) => each.tag === tag) ? tag : null;
+  const sections = sectionsOf(recipes.filter((recipe) => finds(recipe, search) && (wants === null || recipe.tags.includes(wants))), order);
+  const unsorted = recipes.filter((recipe) => sourceOf(recipe.tags, sources) === null).length;
 
   const drafts = (shelf?.drafts ?? []).filter((draft) => finds(recipeOfDraft(draft), search));
 
@@ -57,6 +64,21 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onNew,
               <input id="find" type="search" value={wanted} onChange={(event) => setWanted(event.target.value)} autoComplete="off" spellCheck={false} />
             </dd>
           </div>
+          <div>
+            <dt>
+              <label htmlFor="tag">Tag</label>
+            </dt>
+            <dd>
+              <select id="tag" value={wants ?? ""} onChange={(event) => setTag(event.target.value || null)}>
+                <option value="">All</option>
+                {tags.map(({ tag, count }) => (
+                  <option key={tag} value={tag}>
+                    {nameOfTag(tag)} ({count})
+                  </option>
+                ))}
+              </select>
+            </dd>
+          </div>
         </dl>
         <div className="sort" role="group" aria-label="Sort by">
           {SORTS.map((each) => (
@@ -90,7 +112,13 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onNew,
           <section key={label}>
             {label && (
               <h2>
-                {label} <span>{recipes.length}</span>
+                {label}
+                {label === NO_SOURCE && sort === "source" && (
+                  <button type="button" onClick={() => onOpen("/sources")}>
+                    sort them
+                  </button>
+                )}
+                <span>{recipes.length}</span>
               </h2>
             )}
             <ul>
@@ -107,7 +135,7 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onNew,
             </ul>
           </section>
         ))}
-        {sections.every(({ recipes }) => recipes.length === 0) && recipes.length > 0 && <p className="none">Nothing has “{search}”.</p>}
+        {sections.every(({ recipes }) => recipes.length === 0) && recipes.length > 0 && <p className="none">Nothing{wants ? ` in ${nameOfTag(wants)}` : ""} has “{search}”.</p>}
       </nav>
 
       <footer>
@@ -117,6 +145,7 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onNew,
           <Tool icon="undo" label={undoing.steps.undo ? `Undo: ${undoing.steps.undo}` : "Undo"} disabled={!undoing.steps.undo} onClick={undoing.onUndo} />
           <Tool icon="redo" label={undoing.steps.redo ? `Redo: ${undoing.steps.redo}` : "Redo"} disabled={!undoing.steps.redo} onClick={undoing.onRedo} />
           <span />
+          <Tool icon="tag" label={unsorted > 0 ? `Tag where ${unsorted} are from` : "Every recipe has a source"} current={open === "/sources"} disabled={unsorted === 0 && open !== "/sources"} onClick={() => onOpen("/sources")} />
           <Tool icon="snapshots" label="Snapshots" current={open === "/snapshots"} disabled={!shelf?.journal} onClick={() => onOpen("/snapshots")} />
           <Tool icon="settings" label="Settings" current={open === "/settings"} disabled={!shelf} onClick={() => onOpen("/settings")} />
         </div>
@@ -125,7 +154,7 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onNew,
   );
 }
 
-type ToolProps = { icon: "undo" | "redo" | "snapshots" | "settings"; label: string; current?: boolean; disabled: boolean; onClick: () => void };
+type ToolProps = { icon: "undo" | "redo" | "tag" | "snapshots" | "settings"; label: string; current?: boolean; disabled: boolean; onClick: () => void };
 const Tool = ({ icon, label, current, disabled, onClick }: ToolProps) => (
   <button type="button" className="tool" aria-label={label} title={label} aria-current={current ? "page" : undefined} disabled={disabled} onClick={onClick}>
     <Icon name={icon} />

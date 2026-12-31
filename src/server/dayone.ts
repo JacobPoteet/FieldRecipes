@@ -114,6 +114,13 @@ export class DayOne {
     read(z.object({ ok: z.literal(true), entry_id: z.literal(id) }), await this.#run(args, WRITE_MS, body));
   }
 
+  // Changes an entry's tags and nothing else about it. Unlike changing its
+  // words, this is safe in 0.23.1.
+  async tag(journal: string, id: string, add: readonly string[], remove: readonly string[]): Promise<void> {
+    const args = ["entry", "tag", "--entry-id", id, "--journal-id", journal, ...add.map((tag) => `--add=${tag}`), ...remove.map((tag) => `--remove=${tag}`)];
+    read(z.object({ ok: z.literal(true) }), await this.#run(args));
+  }
+
   // Puts what Day One turned down back in line for the next sync.
   async retry(journal: string): Promise<void> {
     const { items } = read(outbox, await this.#run(["outbox", "list"]));
