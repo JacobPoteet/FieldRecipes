@@ -1,6 +1,6 @@
 import type { Check, Journal, Problem, Shelf, Snapshot, Tagged } from "../shared/check.ts";
 import type { RecipeDiff } from "../shared/diff.ts";
-import type { Draft, Fields } from "../shared/draft.ts";
+import type { Answered, Draft, Fields } from "../shared/draft.ts";
 import type { Settings, SettingsChange } from "../shared/settings.ts";
 import type { Tidied } from "../shared/tidy.ts";
 
@@ -42,6 +42,8 @@ export const api = {
   putDraft: (draft: Draft) => ask<Draft>("/api/drafts", draft),
   send: (id: string) => ask<Shelf>("/api/drafts/send", { id }),
   sort: ({ title, yields, ingredients, steps, notes }: Fields, rough: string) => ask<Fields>("/api/drafts/sort", { filed: { title, yields, ingredients, steps, notes }, rough }),
+  ask: ({ title, yields, ingredients, steps, notes }: Fields, talk: Answered[]) => ask<string[]>("/api/drafts/ask", { filed: { title, yields, ingredients, steps, notes }, talk }),
+  answer: ({ title, yields, ingredients, steps, notes }: Fields, talk: Answered[]) => ask<Fields>("/api/drafts/answer", { filed: { title, yields, ingredients, steps, notes }, talk }),
   tidy: ({ title, yields, ingredients, steps, notes }: Fields) => ask<Tidied>("/api/drafts/tidy", { title, yields, ingredients, steps, notes }),
   addPhoto: (id: string, photo: Blob) => ask<{ photo: string }>(`/api/drafts/${id}/photo`, photo),
   signIn: () => ask<object>("/api/claude/sign-in", {}),

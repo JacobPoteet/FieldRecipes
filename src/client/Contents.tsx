@@ -91,22 +91,28 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onNew,
       </header>
 
       <nav ref={list} onKeyDown={step} aria-label="Recipes">
-        {drafts.length > 0 && (
-          <section>
-            <h2>
-              Drafts <span>{drafts.length}</span>
-            </h2>
-            <ul>
-              {drafts.map((draft) => (
-                <li key={draft.id}>
-                  <button type="button" className="entry" aria-current={draft.id === open ? "page" : undefined} onClick={() => onOpen(draft.id)}>
-                    <span className="title">{draft.title.trim() || "New recipe"}</span>
-                    <Parts missing={recipeOfDraft(draft).missing} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+        {[
+          { label: "Drafts", drafts: drafts.filter(({ ready }) => !ready) },
+          { label: "Waiting for Day One’s fix", drafts: drafts.filter(({ ready }) => ready) },
+        ].map(
+          ({ label, drafts }) =>
+            drafts.length > 0 && (
+              <section key={label}>
+                <h2>
+                  {label} <span>{drafts.length}</span>
+                </h2>
+                <ul>
+                  {drafts.map((draft) => (
+                    <li key={draft.id}>
+                      <button type="button" className="entry" aria-current={draft.id === open ? "page" : undefined} onClick={() => onOpen(draft.id)}>
+                        <span className="title">{draft.title.trim() || "New recipe"}</span>
+                        <Parts missing={recipeOfDraft(draft).missing} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ),
         )}
         {sections.map(({ label, recipes }) => (
           <section key={label}>

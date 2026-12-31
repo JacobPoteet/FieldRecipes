@@ -3,7 +3,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Problem } from "../shared/check.ts";
-import { draft, fields } from "../shared/draft.ts";
+import { answered, draft, fields } from "../shared/draft.ts";
 import { settingsChange } from "../shared/settings.ts";
 import { ClaudeError } from "./claude.ts";
 import { DayOneError } from "./dayone.ts";
@@ -16,6 +16,7 @@ const one = z.strictObject({ id: z.string().min(1).max(200) });
 const mark = one.extend({ keys: z.array(z.string().min(1).max(2000)).max(500) });
 const tag = one.extend({ tags: z.array(z.string().trim().min(1).max(100)).max(50) });
 const sort = z.strictObject({ filed: fields, rough: z.string().trim().min(1).max(100_000) });
+const talk = z.strictObject({ filed: fields, talk: z.array(answered).max(200) });
 const snap = z.strictObject({ name: z.string().trim().max(80).nullable() });
 const snapshot = z.string().regex(/^\d{15}-[0-9a-f]{4}$/);
 const compare = z.strictObject({ from: snapshot, to: snapshot });
@@ -62,6 +63,14 @@ export function createApp(shelves: Shelves, client: string | null): Hono {
   app.post("/api/drafts/sort", async (c) => {
     const { filed, rough } = sort.parse(await c.req.json());
     return c.json(await shelves.sort(filed, rough));
+  });
+  app.post("/api/drafts/ask", async (c) => {
+    const { filed, talk: before } = talk.parse(await c.req.json());
+    return c.json(await shelves.ask(filed, before));
+  });
+  app.post("/api/drafts/answer", async (c) => {
+    const { filed, talk: told } = talk.parse(await c.req.json());
+    return c.json(await shelves.answer(filed, told));
   });
   app.post("/api/drafts/tidy", async (c) => c.json(await shelves.tidy(fields.parse(await c.req.json()))));
   app.post("/api/drafts/:id/photo", async (c) => {

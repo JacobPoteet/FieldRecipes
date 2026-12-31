@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { applied } from "../shared/tidy.ts";
-import { holdSorted, holdTidied } from "./scribe.ts";
+import { holdAnswered, holdSorted, holdTidied } from "./scribe.ts";
 
 const none = { title: "", yields: "", ingredients: [], steps: [], notes: [] };
 
@@ -50,4 +50,28 @@ test("a change finds its line after it moved, and leaves one that was rewritten"
   expect(applied({ ...pie, steps: ["new", "wisk it", change.from] }, change).steps).toEqual(["new", "wisk it", "Roll it out.", "Bake it."]);
   expect(applied({ ...pie, steps: ["roll it"] }, change).steps).toEqual(["roll it"]);
   expect(applied(pie, { field: "title", place: 0, from: "Pie", to: ["Good Pie"] }).title).toBe("Good Pie");
+});
+
+const hash = { ...none, title: "Hash", ingredients: ["potatoes", "onion"], steps: ["Roast until crisp", "Eggs on top"] };
+
+test("an answer goes into the line it is about, with small words to join it", () => {
+  const held = holdAnswered(hash, ["oh 425 probably", "like 2 pounds"], { ...hash, ingredients: ["2 pounds potatoes", "onion"], steps: ["Roast at 425 until crisp", "Eggs on top"] });
+  expect(held).toEqual({ ...hash, ingredients: ["2 pounds potatoes", "onion"], steps: ["Roast at 425 until crisp", "Eggs on top"] });
+});
+
+test("nothing he did not say goes in, and none of his lines goes missing", () => {
+  const held = holdAnswered(hash, ["425"], { ...hash, ingredients: ["potatoes", "1 teaspoon salt"], steps: ["Roast at 425 until crisp for 30 minutes", "Season to taste"] });
+  expect(held).toEqual({ ...hash, ingredients: ["potatoes", "onion"], steps: ["Roast until crisp", "Eggs on top"], notes: ["425"] });
+});
+
+test("an answer that went nowhere becomes a note, unless he did not know", () => {
+  expect(holdAnswered(hash, ["dad called it sunday trash", "no idea", "I don't remember.", ""], hash).notes).toEqual(["dad called it sunday trash"]);
+});
+
+test("a step may gain a plain verb, and no sentence he said is ever lost", () => {
+  const answers = ["get the pan hot. corn goes in dry and you leave it alone til it chars. then butter"];
+  const corn = { ...none, title: "Corn", ingredients: ["corn", "butter"] };
+  expect(holdAnswered(corn, answers, { ...corn, steps: ["Get the pan hot.", "Add corn dry and leave it alone til it chars.", "Then add butter."] })).toEqual({ ...corn, steps: ["Get the pan hot.", "Add corn dry and leave it alone til it chars.", "Then add butter."] });
+  expect(holdAnswered(corn, answers, { ...corn, steps: ["Get the pan hot.", "Sear corn until blackened."] }).notes).toEqual(["corn goes in dry and you leave it alone til it chars."]);
+  expect(holdAnswered(corn, answers, { ...corn, ingredients: ["corn", "butter", "salt"], steps: ["Get the pan hot.", "Add salt"] })).toMatchObject({ ingredients: ["corn", "butter"], steps: ["Get the pan hot."] });
 });

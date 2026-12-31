@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { recipeOf } from "../server/parse.ts";
-import { bodyOf, draftOf, newDraft, recipeOfDraft, type Draft } from "./draft.ts";
+import { bodyOf, draft as draftShape, draftOf, newDraft, recipeOfDraft, type Draft } from "./draft.ts";
 import { textOf } from "./recipe.ts";
 
 const ID = "0123456789ABCDEF0123456789ABCDEF";
@@ -61,6 +61,16 @@ test("an entry becomes a draft and back without losing anything", () => {
   const draft = draftOf(recipe, ID, 9);
   expect(draft).toMatchObject({ of: "e", title: "Pie", ingredients: ["Crust:", "1 cup flour"], steps: ["**Do not** knead."], notes: ["From the fair", "Hot"], tags: ["#MomsRecipe"] });
   expect(recipeOfDraft(draft).steps).toEqual(recipe.steps);
+});
+
+test("a draft from before there was a backlog still opens", () => {
+  const { photos: _, ready: __, ...old } = newDraft(ID, 1, []);
+  expect(draftShape.parse(old)).toMatchObject({ photos: 0, ready: null });
+});
+
+test("one from the backlog needs no photo when its entry has one", () => {
+  const recipe = recipeOf({ id: "e", at: 1, zone: null, tags: [], photos: 1, body: "# Pie" });
+  expect(recipeOfDraft(draftOf(recipe, ID, 9)).missing).toEqual(["ingredients", "directions"]);
 });
 
 test("a colon ends a group's name, and extras stay extras", () => {

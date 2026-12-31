@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Problem, Shelf, Shelved } from "../shared/check.ts";
-import { isBlank, newDraft, type Draft } from "../shared/draft.ts";
+import { draftOf, isBlank, newDraft, type Draft } from "../shared/draft.ts";
 import type { SettingsChange } from "../shared/settings.ts";
 import { tagsIn } from "../shared/tags.ts";
 import { api, problemOf } from "./api.ts";
@@ -25,6 +25,8 @@ const SYNC_MS = 10 * 60_000;
 // Typing that stops for this long is one step to undo.
 const REST_MS = 1200;
 const TAGGED_MS = 15_000;
+
+const unfinished = ({ standing }: Shelved) => standing === "empty" || standing === "partial";
 
 export function App() {
   const [shelf, setShelf] = useState<Shelf | null>(null);
@@ -176,6 +178,14 @@ export function App() {
     putDraft(newDraft(id, Date.now(), shelf?.settings.always ?? []));
     turnTo(id);
   };
+  // A draft of what an entry has so far. The entry stays as it is.
+  const finish = (recipe: Shelved) => {
+    const begun = shelf?.drafts.find(({ of }) => of === recipe.id);
+    if (begun) return turnTo(begun.id);
+    const id = crypto.randomUUID().replaceAll("-", "").toUpperCase();
+    putDraft(draftOf(recipe, id, Date.now()));
+    turnTo(id);
+  };
   const send = async (id: string) => {
     rest();
     await typing.flush(id);
@@ -200,7 +210,7 @@ export function App() {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y")) return;
       // What someone types has an undo of its own, except in a draft.
       const field = (event.target as Element).closest?.("input:not([type=checkbox]):not([type=radio]), select, textarea");
-      if (field && (!field.closest(".draft") || field.closest(".tags"))) return;
+      if (field && (!field.closest(".draft") || field.closest(".tags, .interview"))) return;
       event.preventDefault();
       if (key === "y" || event.shiftKey) forth();
       else back();
@@ -269,6 +279,7 @@ export function App() {
 
   const own = open?.startsWith("/") ? open : null;
   const draft = shelf?.drafts.find(({ id }) => id === open) ?? null;
+  const next = shelf?.recipes.find((recipe) => unfinished(recipe) && !shelf.drafts.some(({ of }) => of === recipe.id)) ?? null;
   const known = tagsIn(shelf?.recipes ?? []).map(({ tag }) => tag);
   const recipe = !shelf || own || draft ? null : (shelf.recipes.find(({ id }) => id === open) ?? sectionsOf(shelf.recipes, shelf.settings)[0]?.recipes[0] ?? null);
 
@@ -308,6 +319,7 @@ export function App() {
             onSend={() => send(draft.id)}
             onFine={(keys, what) => onFine(draft, keys, `${what} in ${draft.title || "the draft"}`)}
             onSettings={onSettings}
+            onNext={next ? () => finish(next) : null}
           />
         )}
         {recipe && shelf && (
@@ -318,6 +330,7 @@ export function App() {
             onCheck={(check) => change(recipe.id, { check })}
             onFine={(keys, what) => onFine(recipe, keys, `${what} in ${nameOf(recipe)}`)}
             onSettings={onSettings}
+            finishing={unfinished(recipe) || shelf.drafts.some(({ of }) => of === recipe.id) ? { begun: shelf.drafts.some(({ of }) => of === recipe.id), onFinish: () => finish(recipe) } : null}
             tagging={{ known, onTags: (tags, label) => onTags(recipe, tags, `${label} on ${nameOf(recipe)}`) }}
           />
         )}

@@ -32,12 +32,12 @@ npm run icon     # redraw desktop/icon.png and the favicon
 | `src/server/dayone.ts` | Day One's command line tool: journals, entries, sync |
 | `src/server/blocks.ts`, `parse.ts` | An entry's rich text or Markdown as lines, and those lines as a recipe |
 | `src/server/claude.ts` | Claude's check: the prompt, the call, and `settle`, which holds the answer to the recipe's own words |
-| `src/server/scribe.ts` | Claude's jobs on a draft: sorting rough notes and tidying. `holdSorted` and `holdTidied` hold the answers to his words |
+| `src/server/scribe.ts` | Claude's jobs on a draft: sorting rough notes, tidying, and interviewing him about an unfinished recipe. `holdSorted`, `holdTidied` and `holdAnswered` hold what comes back to his words |
 | `src/server/drafts.ts` | Drafts and their photos in `drafts/`. Nothing there is ever deleted |
 | `src/server/shelf.ts` | Joins them. Keeps `settings.json`, `synced.json` (when the two last matched), `checks.json` (what Claude found) and `fine.json` (findings Jacob marked as fine) in the home folder |
 | `src/server/snapshots.ts` | Copies of the whole journal in `snapshots/`, each entry stored once by its hash. The app takes one whenever a read finds a change |
 | `src/server/app.ts`, `serve.ts`, `main.ts` | Routes and who may ask, starting it, and running it without the window |
-| `src/client/` | `Contents.tsx` is the cover with the index, `Page.tsx` the recipe, `Snapshots.tsx` and `SettingsPage.tsx` the notebook's own pages, `SyncMark.tsx` the line to Day One, `undo.ts` the steps back, `rounds.ts` checking many recipes in one go, `DraftPage.tsx` and `Lines.tsx` the page to write on, `typing.ts` saving as he types, `Sources.tsx` going through the recipes with no source tag |
+| `src/client/` | `Contents.tsx` is the cover with the index, `Page.tsx` the recipe, `Snapshots.tsx` and `SettingsPage.tsx` the notebook's own pages, `SyncMark.tsx` the line to Day One, `undo.ts` the steps back, `rounds.ts` checking many recipes in one go, `DraftPage.tsx` and `Lines.tsx` the page to write on, `Interview.tsx` its questions, `typing.ts` saving as he types, `Sources.tsx` going through the recipes with no source tag |
 | `src/desktop/main.ts` | The Electron window, with the server in the same process. `place.ts` remembers where it was, in `window.json` |
 | `src/server/fake-dayone.ts`, `fake-claude.ts`, `sample-recipes.ts` | Stand-ins for the tests and the demo |
 

@@ -1,11 +1,12 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import type { Check, Drafted, Problem } from "../shared/check.ts";
-import { recipeOfDraft, wordsOf, type Draft, type Fields } from "../shared/draft.ts";
+import { recipeOfDraft, wordsOf, type Answered, type Draft, type Fields } from "../shared/draft.ts";
 import { byName } from "../shared/match.ts";
 import { itemsOf } from "../shared/recipe.ts";
 import type { Settings } from "../shared/settings.ts";
 import { applied, type Change, type FieldName, type Question } from "../shared/tidy.ts";
 import { api, problemOf } from "./api.ts";
+import { Interview } from "./Interview.tsx";
 import { Lines } from "./Lines.tsx";
 import { Page } from "./Page.tsx";
 import { photoFrom, pictureIn } from "./photo.ts";
@@ -27,8 +28,10 @@ type Props = {
   onSend: () => Promise<void>;
   onFine: (keys: string[], what: string) => Promise<void>;
   onSettings: OnSettings;
+  // Begins on another from the backlog, when there is one.
+  onNext: (() => void) | null;
 };
-type Doing = "sort" | "tidy" | "send" | "photo" | null;
+type Doing = "sort" | "tidy" | "ask" | "answer" | "send" | "photo" | null;
 // A question keeps the line it is about, since lines move.
 type Asked = Question & { about: string | null };
 type Marks = { made: Change[]; waiting: Change[]; asked: Asked[] };
@@ -36,7 +39,7 @@ type Marks = { made: Change[]; waiting: Change[]; asked: Asked[] };
 const NONE: Marks = { made: [], waiting: [], asked: [] };
 const NAMES: Record<FieldName, string> = { title: "the title", yields: "the yield", ingredients: "ingredients", steps: "directions", notes: "notes" };
 
-export function DraftPage({ draft, settings, known, saved, onEdit, onFlush, onSend, onFine, onSettings }: Props) {
+export function DraftPage({ draft, settings, known, saved, onEdit, onFlush, onSend, onFine, onSettings, onNext }: Props) {
   const [doing, setDoing] = useState<Doing>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [marks, setMarks] = useState<Marks>(NONE);
@@ -45,11 +48,13 @@ export function DraftPage({ draft, settings, known, saved, onEdit, onFlush, onSe
   const [over, setOver] = useState(false);
   // Claude's check is of the words it read, and no longer of any typed since.
   const [checked, setChecked] = useState<{ words: string; check: Check } | null>(null);
+  const [questions, setQuestions] = useState<string[] | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   const recipe = recipeOfDraft(draft, settings.extras);
   const words = wordsOf(draft);
-  const empty = !words.trim();
+  // One from the backlog has a title and nothing else.
+  const empty = ![...draft.ingredients, ...draft.steps, ...draft.notes].some((line) => line.trim());
   const type = (field: FieldName, change: Partial<Fields>) => onEdit((draft) => ({ ...draft, ...change }), { typing: NAMES[field] });
 
   const work = async (what: Doing, task: () => Promise<void>) => {
@@ -81,6 +86,15 @@ export function DraftPage({ draft, settings, known, saved, onEdit, onFlush, onSe
         return line == null ? null : (made.find((change) => change.field === field && change.from === line)?.to[0] ?? line);
       };
       setMarks({ made, waiting: changes.filter(({ small }) => !small), asked: questions.map((each) => ({ ...each, about: lineAt(each) })) });
+    });
+  const ask = async (fields: Fields, talk: Answered[]) => setQuestions(await api.ask(fields, talk));
+  // His answers go in, and the next questions follow from what it says then.
+  const answer = (told: Answered[]) =>
+    work("answer", async () => {
+      const now = await api.answer(draft, told);
+      const talk = [...draft.talk, ...told];
+      onEdit((draft) => ({ ...draft, ...now, talk }), { label: "your answers" });
+      await ask(now, talk);
     });
   const addPhoto = (file: Blob) =>
     work("photo", async () => {
@@ -157,17 +171,39 @@ export function DraftPage({ draft, settings, known, saved, onEdit, onFlush, onSe
 
   const bar = (
     <div className="bar">
-      <button type="button" className="press" disabled={empty} aria-pressed={reading} onClick={() => void preview()}>
+      <button type="button" className="press" disabled={!words.trim()} aria-pressed={reading} onClick={() => void preview()}>
         {reading ? "Write" : "Preview"}
       </button>
       {!reading && (
-        <button type="button" className="press" disabled={empty || doing !== null} onClick={() => void tidy()}>
+        <button type="button" className="press" disabled={!words.trim() || doing !== null} onClick={() => void tidy()}>
           {doing === "tidy" ? "Claude is reading" : "Tidy with Claude"}
         </button>
       )}
+      {!reading && !questions?.length && (
+        <button type="button" className="press" disabled={doing !== null} onClick={() => void work("ask", () => ask(draft, draft.talk))}>
+          {doing === "ask" ? "Claude is thinking" : "Ask me"}
+        </button>
+      )}
+      {draft.of ? (
+        <button
+          type="button"
+          className="press send"
+          disabled={!draft.ready && recipe.missing.some((part) => part !== "photo")}
+          title="It goes into its entry once Day One’s tool can change one safely"
+          onClick={() => onEdit((draft) => ({ ...draft, ready: draft.ready ? null : Date.now() }), { label: draft.ready ? "not finished" : "finished" })}
+        >
+          {draft.ready ? "Not finished after all" : "Finished"}
+        </button>
+      ) : (
       <button type="button" className="press send" disabled={!recipe.title || doing !== null} title={recipe.title ? undefined : "It needs a title"} onClick={() => void work("send", onSend)}>
         {doing === "send" ? "Sending" : "Send to Day One"}
       </button>
+      )}
+      {draft.of && draft.ready && onNext && (
+        <button type="button" className="press" onClick={onNext}>
+          Next unfinished one
+        </button>
+      )}
       <span className="grow" />
       <span className="pencil when" role="status">
         {saved ? "" : "not saved"}
@@ -248,7 +284,10 @@ export function DraftPage({ draft, settings, known, saved, onEdit, onFlush, onSe
       </header>
       {draft.photo && <img className="snap" src={`/api/photos/${draft.photo}`} alt="The dish" />}
 
-      {empty || pasting ? (
+      {questions && questions.length > 0 && <Interview key={questions.join()} questions={questions} busy={doing === "answer"} onAnswer={(told) => void answer(told)} onStop={() => setQuestions(null)} />}
+      {questions?.length === 0 && doing === null && <p className="asked">No more questions. Someone could cook this.</p>}
+
+      {questions?.length ? null : empty || pasting ? (
         <section className="rough">
           <textarea aria-label="Rough notes" placeholder="Paste a recipe or type it roughly here, or fill in the page below." value={draft.rough} onChange={(event) => onEdit((draft) => ({ ...draft, rough: event.target.value }), { typing: "rough notes" })} />
           <button type="button" className="press" disabled={!draft.rough.trim() || doing !== null} onClick={() => void sort()}>
