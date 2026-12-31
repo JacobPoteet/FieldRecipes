@@ -1,4 +1,4 @@
-import type { Use } from "./check.ts";
+import type { Check, Use } from "./check.ts";
 import { itemsOf, textOf, type Recipe } from "./recipe.ts";
 
 // Finds each ingredient in the directions by its words alone. It leans towards
@@ -149,3 +149,6 @@ function longest(names: readonly Name[], tokens: readonly Token[], i: number): {
   }
   return best;
 }
+
+// The check that needs no Claude.
+export const byName = (recipe: Recipe): Check => ({ by: "name", at: null, uses: findByName(recipe).map((uses) => uses.map(({ step, at, end }) => ({ step, at, end }))), unlisted: [], slips: [] });

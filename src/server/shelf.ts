@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Check, Journal, Shelf, Shelved, Snapshot, Sync } from "../shared/check.ts";
 import { diffRecipes, type RecipeDiff } from "../shared/diff.ts";
 import { bodyOf, DRAFT_ID, recipeOfDraft, type Draft, type Fields } from "../shared/draft.ts";
-import { findByName } from "../shared/match.ts";
+import { byName } from "../shared/match.ts";
 import { itemsOf, textOf, type Recipe } from "../shared/recipe.ts";
 import { settings, type Settings, type SettingsChange } from "../shared/settings.ts";
 import type { Tidied } from "../shared/tidy.ts";
@@ -64,7 +64,7 @@ export class Shelves {
   async shelf(news: string[] = []): Promise<Shelf> {
     const chosen = await this.settings();
     const { journal, choices } = await this.#journal(chosen);
-    if (!journal) return { settings: chosen, sync: { at: null, waiting: [], refused: [], known: false }, news, journal, choices, recipes: [], drafts: await this.#drafts.list() };
+    if (!journal) return { settings: chosen, sync: { at: null, waiting: [], refused: [], known: false }, news, journal, choices, recipes: [], drafts: (await this.#drafts.list()).map((draft) => ({ ...draft, fine: [] })) };
     const entries = await this.#dayone.entries(journal.id);
     // The recipes still show when a snapshot cannot be written.
     await this.#snapshots.take(entries, { by: "app" }).catch((error: unknown) => console.error("snapshot", error));
@@ -72,7 +72,7 @@ export class Shelves {
     const recipes = entries.map((entry) => recipeOf(entry, chosen.extras));
     const there = new Set(entries.map(({ id }) => id));
     return {
-      drafts: (await this.#drafts.list()).filter(({ id }) => !there.has(id)),
+      drafts: (await this.#drafts.list()).filter(({ id }) => !there.has(id)).map((draft) => ({ ...draft, fine: fine[draft.id] ?? [] })),
       settings: chosen,
       sync,
       news,
@@ -278,8 +278,6 @@ export class Shelves {
 }
 
 const checkable = (recipe: Recipe) => itemsOf(recipe).length > 0 && recipe.steps.length > 0;
-
-export const byName = (recipe: Recipe): Check => ({ by: "name", at: null, uses: findByName(recipe).map((uses) => uses.map(({ step, at, end }) => ({ step, at, end }))), unlisted: [], slips: [] });
 
 // Filed under the words Claude read, so an edited recipe is asked about again
 // and a new photo, tag or list of extras is not.

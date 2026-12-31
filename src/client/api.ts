@@ -1,6 +1,8 @@
 import type { Check, Journal, Problem, Shelf, Snapshot } from "../shared/check.ts";
 import type { RecipeDiff } from "../shared/diff.ts";
+import type { Draft, Fields } from "../shared/draft.ts";
 import type { Settings, SettingsChange } from "../shared/settings.ts";
+import type { Tidied } from "../shared/tidy.ts";
 
 // What the server said went wrong.
 export class ApiError extends Error {
@@ -13,9 +15,10 @@ export class ApiError extends Error {
 }
 
 async function ask<T>(path: string, body?: object): Promise<T> {
+  const [type, sent] = body instanceof Blob ? [body.type, body] : ["application/json", JSON.stringify(body)];
   let answer: Response;
   try {
-    answer = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+    answer = await fetch(path, body ? { method: "POST", headers: { "content-type": type }, body: sent } : {});
   } catch {
     throw new ApiError({ error: "Field Recipes stopped answering. Close it and open it again." });
   }
@@ -35,6 +38,11 @@ export const api = {
   check: (id: string) => ask<Check>("/api/check", { id }),
   // Every finding of the recipe that is fine as it is.
   fine: (id: string, keys: string[]) => ask<string[]>("/api/fine", { id, keys }),
+  putDraft: (draft: Draft) => ask<Draft>("/api/drafts", draft),
+  send: (id: string) => ask<Shelf>("/api/drafts/send", { id }),
+  sort: ({ title, yields, ingredients, steps, notes }: Fields, rough: string) => ask<Fields>("/api/drafts/sort", { filed: { title, yields, ingredients, steps, notes }, rough }),
+  tidy: ({ title, yields, ingredients, steps, notes }: Fields) => ask<Tidied>("/api/drafts/tidy", { title, yields, ingredients, steps, notes }),
+  addPhoto: (id: string, photo: Blob) => ask<{ photo: string }>(`/api/drafts/${id}/photo`, photo),
   signIn: () => ask<object>("/api/claude/sign-in", {}),
 };
 

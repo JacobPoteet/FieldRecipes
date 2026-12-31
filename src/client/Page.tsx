@@ -73,7 +73,7 @@ export function Page({ recipe, settings, onCheck, onFine, onSettings }: Props) {
         <dl className="form">
           <Field name="Date">{dayOf(recipe, "long")}</Field>
           <Field name="Yields">{recipe.yields}</Field>
-          <Field name="Photos">{recipe.photos > 0 ? `${recipe.photos} in Day One` : null}</Field>
+          <Field name="Photos">{recipe.photos > 0 ? String(recipe.photos) : null}</Field>
           <Field name="Tags">{recipe.tags.map((tag) => tag.replace(/^#/, "")).join(", ")}</Field>
         </dl>
         {recipe.missing.length > 0 && <p className="pencil needs">Needs {missingOf(recipe)}</p>}

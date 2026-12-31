@@ -87,4 +87,5 @@ app.on("second-instance", () => {
   if (window?.isMinimized()) window.restore();
   window?.focus();
 });
-app.on("window-all-closed", () => app.quit());
+// A moment for the server, in this process, to save what was typed last.
+app.on("window-all-closed", () => setTimeout(() => app.quit(), 400));
