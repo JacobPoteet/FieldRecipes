@@ -62,6 +62,31 @@ Oat Crust:
 4. Spread the filling over the crust and crumble the rest on top.
 5. Bake for 40 minutes, until brown at the edges. Cool before cutting.
 `),
+  entry("fried-rice", "2026-09-28T23:00:00Z", ["#Recipe"], 1, `
+# Clean-Out-the-Fridge Fried Rice
+*Yields: 3 Servings*
+
+---
+
+###### Ingredients:
+Core:
+- 3 cups cold rice
+- 2 eggs
+- 1 1/2 tablespoons soy sauce
+
+Extras:
+- Green beans - blanch these first
+- Peas
+- Shredded cabbage
+- Kimchi (optional)
+
+---
+
+###### Directions:
+1. Scramble the eggs and set them aside.
+2. Fry the rice over high heat until it crackles. Add the peas and any other extras.
+3. Stir in the soy sauce and the eggs.
+`),
   entry("skillet-hash", "2026-09-20T13:00:00Z", ["#Recipe"], 0, `
 # Sunday Skillet Hash
 

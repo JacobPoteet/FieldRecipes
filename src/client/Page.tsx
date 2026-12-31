@@ -1,22 +1,29 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { openIn, textAt, type Check, type Finding, type Part, type Problem, type Shelved, type Spot } from "../shared/check.ts";
-import { itemsOf, type Line } from "../shared/recipe.ts";
+import { isExtra, itemsOf, type Group, type Line } from "../shared/recipe.ts";
+import { without, type Settings } from "../shared/settings.ts";
 import { api, problemOf } from "./api.ts";
-import { capital, dayOf, missingOf, nameOf, piecesOf, type Mark } from "./words.ts";
+import { Icon } from "./icons.tsx";
+import type { OnSettings } from "./SettingsPage.tsx";
+import { amountIn, capital, dayOf, figuresIn, missingOf, nameOf, piecesOf, remarkIn, type Mark } from "./words.ts";
 
-export type Change = (id: string, change: Partial<Shelved>) => void;
+// `what` says in a few words what was marked, for the undo button.
+type OnFine = (keys: string[], what: string) => Promise<void>;
 
 // What someone points at: an ingredient, or something in the list of findings.
 type Pointed = { kind: "item" | "unlisted" | "slip"; index: number };
 type Pointing = (kind: Pointed["kind"], index: number) => object;
 
-export function Page({ recipe, onChange }: { recipe: Shelved; onChange: Change }) {
+type Props = { recipe: Shelved; settings: Settings; onCheck: (check: Check) => void; onFine: OnFine; onSettings: OnSettings };
+
+export function Page({ recipe, settings, onCheck, onFine, onSettings }: Props) {
   const [hovered, setHovered] = useState<Pointed | null>(null);
   // A click holds the mark, since a long step may need scrolling to.
   const [held, setHeld] = useState<Pointed | null>(null);
   const pointed = hovered ?? held;
   const { check } = recipe;
   const items = itemsOf(recipe);
+  const extras = isExtra(recipe);
   const open = openIn(recipe);
   const unused = new Map(open.flatMap((each) => (each.kind === "unused" ? [[each.index, each]] : [])));
 
@@ -50,10 +57,10 @@ export function Page({ recipe, onChange }: { recipe: Shelved; onChange: Change }
     ];
   };
 
-  const mark = async (finding: Finding | null) => {
+  const mark = async (finding: Finding, what: string) => {
     setHovered(null);
     setHeld(null);
-    onChange(recipe.id, { fine: await api.fine(recipe.id, finding?.key ?? null) });
+    await onFine([...recipe.fine, finding.key], what);
   };
 
   // Where each group's first ingredient stands among them all.
@@ -76,35 +83,37 @@ export function Page({ recipe, onChange }: { recipe: Shelved; onChange: Change }
         ))}
       </header>
 
-      {check && <Checked recipe={recipe} check={check} open={open} pointing={pointing} mark={mark} onChange={onChange} />}
+      {check && <Checked recipe={recipe} check={check} open={open} pointing={pointing} mark={mark} onFine={onFine} onCheck={onCheck} />}
 
       <div className="columns">
         <section>
           <h2>Ingredients</h2>
           {items.length === 0 && <Blank lines={5} />}
           {recipe.groups.map((group, i) => (
-            <div key={i} className="group">
-              {group.name && <h3>{group.name}</h3>}
-              <ul className="items">
-                {group.items.map((item, place) => {
-                  const index = firsts[i]! + place;
-                  const finding = unused.get(index);
-                  const words = <Words line={[{ text: item }]} marks={marksOn("item", index)} />;
-                  if (!check) return <li key={index}>{words}</li>;
-                  return (
-                    <li key={index}>
-                      <button type="button" className="item" {...pointing("item", index)}>
-                        <span className="what">
-                          {words}
-                          {finding && <Circle />}
-                        </span>
-                        <span className={finding ? "where pencil" : "where"}>{stepsOf(check, index)}</span>
-                      </button>
-                      {finding && <Fine what={`${item}, not used`} onFine={() => mark(finding)} />}
-                    </li>
-                  );
-                })}
-              </ul>
+            <div key={i} className={group.extra ? "group extra" : "group"}>
+              {group.name && <Heading group={group} settings={settings} onSettings={onSettings} />}
+              {!(group.extra && settings.hideExtras) && (
+                <ul className="items" style={{ "--amount": `${amountWidth(group.items)}ch` } as CSSProperties}>
+                  {group.items.map((item, place) => {
+                    const index = firsts[i]! + place;
+                    const finding = unused.get(index);
+                    const words = <Ingredient item={item} marks={marksOn("item", index)} />;
+                    if (!check) return <li key={index}>{words}</li>;
+                    return (
+                      <li key={index}>
+                        <button type="button" className="item" {...pointing("item", index)}>
+                          <span className="what">
+                            {words}
+                            {finding && <Circle />}
+                          </span>
+                          <span className={finding ? "where pencil" : "where"}>{stepsOf(check, index, extras[index]!)}</span>
+                        </button>
+                        {finding && <Fine what={`${item}, not used`} onFine={() => mark(finding, item)} />}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           ))}
         </section>
@@ -122,18 +131,17 @@ export function Page({ recipe, onChange }: { recipe: Shelved; onChange: Change }
         </section>
       </div>
 
-      {recipe.notes.length > 0 && (
-        <section>
-          <h2>Notes</h2>
-          <ul className="notes">
-            {recipe.notes.map((line, i) => (
-              <li key={i}>
-                <Words line={line} marks={marksOn("note", i)} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <section>
+        <h2>Notes</h2>
+        {recipe.notes.length === 0 && <Blank lines={2} />}
+        <ul className="notes">
+          {recipe.notes.map((line, i) => (
+            <li key={i}>
+              <Words line={line} marks={marksOn("note", i)} />
+            </li>
+          ))}
+        </ul>
+      </section>
     </article>
   );
 }
@@ -151,14 +159,70 @@ const Field = ({ name, children }: { name: string; children: ReactNode }) => (
   </div>
 );
 
-function stepsOf(check: Check, item: number): string {
+function stepsOf(check: Check, item: number, extra: boolean): string {
   const steps = [...new Set(check.uses[item]!.map((use) => use.step + 1))];
-  return steps.length === 0 ? "not used" : `${steps.length === 1 ? "step" : "steps"} ${steps.join(", ")}`;
+  if (steps.length === 0) return extra ? "" : "not used";
+  return `${steps.length === 1 ? "step" : "steps"} ${steps.join(", ")}`;
 }
+
+// A group's name. Any of them can be made one of extras, which need not be
+// used, for every recipe with a group of that name.
+function Heading({ group, settings, onSettings }: { group: Group; settings: Settings; onSettings: OnSettings }) {
+  const name = group.name!;
+  const set = (change: Parameters<OnSettings>[0], label: string) => void onSettings(change, label).catch(() => undefined);
+  return (
+    <h3>
+      {name}
+      {group.extra && (
+        <button type="button" className="fine" aria-expanded={!settings.hideExtras} onClick={() => set({ hideExtras: !settings.hideExtras }, settings.hideExtras ? "show extras" : "fold extras away")}>
+          {settings.hideExtras ? `show ${group.items.length}` : "hide"}
+        </button>
+      )}
+      <button type="button" className="fine turn" onClick={() => set({ extras: group.extra ? without(settings.extras, name) : [...settings.extras, name] }, `${name} as extras`)}>
+        {group.extra ? "not extras" : "make extras"}
+      </button>
+    </h3>
+  );
+}
+
+// Wide enough for the longest amount in a group, so that they line up. A
+// fraction is drawn narrower than it is written.
+const amountWidth = (items: readonly string[]): number =>
+  Math.min(6, Math.max(0, ...items.map((item) => figuresIn(item.slice(0, amountIn(item))).reduce((sum, each) => sum + ("text" in each ? each.text.length : each.whole.length + 1.6), 0))));
+
+// The amount, the thing, and any remark after a dash, each in its own weight.
+function Ingredient({ item, marks }: { item: string; marks: Mark[] }) {
+  const [amount, remark] = [amountIn(item), remarkIn(item)];
+  const part = (from: number, to: number) => <Words line={[{ text: item.slice(from, to) }]} marks={marks.flatMap((mark) => (mark.at < to && mark.end > from ? [{ ...mark, at: Math.max(mark.at, from) - from, end: Math.min(mark.end, to) - from }] : []))} />;
+  return (
+    <span className="ingredient">
+      <span className="amount">{amount > 0 && part(0, amount)}</span>
+      <span>
+        {part(amount, remark)}
+        {remark < item.length && <span className="remark">{part(remark, item.length)}</span>}
+      </span>
+    </span>
+  );
+}
+
+const Figures = ({ text }: { text: string }) =>
+  figuresIn(text).map((each, i) =>
+    "text" in each ? (
+      each.text
+    ) : (
+      <span key={i} className="figure">
+        {each.whole}
+        {each.gap && <span className="gap">{each.gap}</span>}
+        <span className="fraction">
+          {each.top}/{each.bottom}
+        </span>
+      </span>
+    ),
+  );
 
 function Words({ line, marks = [] }: { line: Line; marks?: Mark[] }) {
   return piecesOf(line, marks).map((piece, i) => {
-    let words: ReactNode = piece.text;
+    let words: ReactNode = <Figures text={piece.text} />;
     if (piece.italic) words = <em>{words}</em>;
     if (piece.bold) words = <strong>{words}</strong>;
     if (piece.unlisted) words = <span className="unlisted">{words}</span>;
@@ -200,23 +264,22 @@ const Circle = () => (
   </svg>
 );
 
-type CheckedProps = { recipe: Shelved; check: Check; open: Finding[]; pointing: Pointing; mark: (finding: Finding | null) => Promise<void>; onChange: Change };
+type CheckedProps = { recipe: Shelved; check: Check; open: Finding[]; pointing: Pointing; mark: (finding: Finding, what: string) => Promise<void>; onFine: OnFine; onCheck: (check: Check) => void };
 
-// What the check found, a line for each kind.
-function Checked({ recipe, check, open, pointing, mark, onChange }: CheckedProps) {
+// What the check found that no ingredient can show for itself.
+function Checked({ recipe, check, open, pointing, mark, onFine, onCheck }: CheckedProps) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [signing, setSigning] = useState(false);
-  const items = check.uses.length;
   const of = (kind: Finding["kind"]) => open.filter((finding) => finding.kind === kind);
-  const [unused, unlisted, slips] = [of("unused").length, of("unlisted"), of("slip")];
+  const [unlisted, slips] = [of("unlisted"), of("slip")];
 
   const ask = async () => {
     setBusy(true);
     setProblem(null);
     setSigning(false);
     try {
-      onChange(recipe.id, { check: await api.check(recipe.id) });
+      onCheck(await api.check(recipe.id));
     } catch (error) {
       setProblem(problemOf(error));
     } finally {
@@ -234,70 +297,48 @@ function Checked({ recipe, check, open, pointing, mark, onChange }: CheckedProps
 
   return (
     <section className="check" aria-live="polite">
-      <div>
-        {check.by === "name" ? (
-          <p>{unused === 0 ? "The directions account for every ingredient." : `By name alone, the directions leave out ${unused} of ${items} ingredients.`} Claude can read them closely, and find misspellings and what the list lacks.</p>
-        ) : (
-          <>
-            {open.length === 0 && <p>{recipe.fine.length > 0 ? "Nothing is left to fix." : "Every ingredient is used, the list lacks nothing, and the spelling is right."}</p>}
-            {unused > 0 && (
-              <p>
-                {unused} of {items} ingredients {unused === 1 ? "is" : "are"} never used.
-              </p>
-            )}
-            {unlisted.length > 0 && (
-              <p>
-                Not in the list:{" "}
-                {unlisted.map((finding, i) => {
-                  const { name, step } = check.unlisted[finding.index]!;
-                  return (
-                    <span key={finding.index} className="found">
-                      <button type="button" {...pointing("unlisted", finding.index)}>
-                        <span className="unlisted">{capital(name)}</span> (step {step + 1})
-                      </button>
-                      <Fine what={`${name}, not in the list`} onFine={() => mark(finding)} />
-                      {i < unlisted.length - 1 && ", "}
-                    </span>
-                  );
-                })}
-              </p>
-            )}
-            {slips.length > 0 && (
-              <p>
-                Spelling:{" "}
-                {slips.map((finding, i) => {
-                  const slip = check.slips[finding.index]!;
-                  const word = textAt(recipe, slip).slice(slip.at, slip.end);
-                  return (
-                    <span key={finding.index} className="found">
-                      <button type="button" {...pointing("slip", finding.index)}>
-                        <del>{word}</del> <ins>{slip.fix}</ins>
-                      </button>
-                      <Fine what={`the spelling of ${word}`} onFine={() => mark(finding)} />
-                      {i < slips.length - 1 && ", "}
-                    </span>
-                  );
-                })}
-              </p>
-            )}
-          </>
+      <dl>
+        {unlisted.length > 0 && (
+          <div>
+            <dt>Not listed</dt>
+            {unlisted.map((finding) => {
+              const { name } = check.unlisted[finding.index]!;
+              return (
+                <dd key={finding.index}>
+                  <button type="button" {...pointing("unlisted", finding.index)}>
+                    <span className="unlisted">{capital(name)}</span>
+                  </button>
+                  <Fine what={`${name}, not listed`} onFine={() => mark(finding, name)} />
+                </dd>
+              );
+            })}
+          </div>
         )}
-        {recipe.fine.length > 0 && (
-          <p className="marked">
-            You marked {recipe.fine.length} as fine.{" "}
-            <button type="button" className="fine" onClick={() => void mark(null).catch((error: unknown) => setProblem(problemOf(error)))}>
-              Show {recipe.fine.length === 1 ? "it" : "them"} again
-            </button>
-          </p>
+        {slips.length > 0 && (
+          <div>
+            <dt>Spelling</dt>
+            {slips.map((finding) => {
+              const slip = check.slips[finding.index]!;
+              const word = textAt(recipe, slip).slice(slip.at, slip.end);
+              return (
+                <dd key={finding.index}>
+                  <button type="button" {...pointing("slip", finding.index)}>
+                    <del>{word}</del> <ins>{slip.fix}</ins>
+                  </button>
+                  <Fine what={`the spelling of ${word}`} onFine={() => mark(finding, word)} />
+                </dd>
+              );
+            })}
+          </div>
         )}
+      </dl>
+      <div className="does">
         {problem && !signing && (
           <p className="pencil" role="alert">
             {problem.error}
           </p>
         )}
-        {signing && <p>Finish signing in there, then check again.</p>}
-      </div>
-      <div className="does">
+        {signing && <p>Finish signing in, then check again.</p>}
         {problem?.fix === "claude" && !signing ? (
           <button type="button" className="press" onClick={() => void signIn()}>
             Sign in to Claude
@@ -309,7 +350,16 @@ function Checked({ recipe, check, open, pointing, mark, onChange }: CheckedProps
             </button>
           )
         )}
-        {check.by === "claude" && check.at && <p className="when">Claude checked this {new Date(check.at).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</p>}
+        {check.by === "claude" && open.length === 0 && (
+          <p className="passed">
+            <Icon name="tick" /> Checked
+          </p>
+        )}
+        {recipe.fine.length > 0 && (
+          <button type="button" className="fine" onClick={() => void onFine([], "show all").catch((error: unknown) => setProblem(problemOf(error)))}>
+            {recipe.fine.length} marked fine, show
+          </button>
+        )}
       </div>
     </section>
   );

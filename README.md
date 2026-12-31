@@ -4,19 +4,23 @@
 
 **Finds the half-written recipes in your Day One journal, and the ingredients you forgot to use.**
 
-<img alt="An open field notebook. The kraft cover lists recipes by what they still need. The graph paper page shows a tomato soup recipe with two unused ingredients circled in red pencil" src=".github/notebook.png">
+<img alt="An open field notebook. The kraft cover lists recipes, with a mark for what each still needs, and shows that this PC and Day One match. The graph paper page shows a tomato soup recipe with two unused ingredients circled in red pencil" src=".github/notebook.png">
 
 </div>
 
 I keep my recipes in [Day One](https://dayoneapp.com), so I can read them on my phone and have them printed as a book. A lot of them are a photo and a title I meant to come back to. Field Recipes is a Windows app that sorts out which ones need work and what they need.
 
-- **The index** files each recipe under what it lacks: nothing written yet, half written, needs a photo, or complete.
+- **The index** sorts by status, date or name, and marks what each recipe lacks.
 - **The check** goes both ways. It circles an ingredient the directions never use, and underlines a food the directions call for that the list lacks.
 - **Spelling slips** get a red pencil too. Claude marks the word and what it should be, and leaves the way you write alone.
 - **Meant it that way?** Mark a finding as fine and it stays quiet, even after you edit the recipe.
+- **Extras stay extras.** List what would be good in the dish under a group called Extras, and none of it counts as forgotten.
 - **Point at an ingredient** and the words that use it light up in the directions.
+- **Snapshots** keep a copy of every recipe each time something changes. Take your own when you like, and compare any two word by word.
+- **A line between this PC and Day One** shows whether they hold the same recipes: whole when they match, dashed when nobody has looked lately, broken when the sync failed.
+- **Undo** takes back marks and settings, with Ctrl+Z.
 
-This version only reads. It never changes an entry, and it opens one journal: the one called Recipes, or the one you pick.
+This version never changes an entry, and it opens one journal: the one called Recipes, or the one you pick. It syncs when you open it, as `dayone sync` does, which also sends anything another program left waiting. You can turn that off in the settings.
 
 ## Set up
 
@@ -49,6 +53,6 @@ Open http://127.0.0.1:5183 for a notebook of sample recipes.
 
 ## Where things are
 
-Your recipes stay in Day One. The app keeps your choice of journal, Claude's findings and the ones you marked as fine in `%APPDATA%\FieldRecipes`.
+Your recipes stay in Day One. The app keeps your settings, snapshots, Claude's findings and the ones you marked as fine in `%APPDATA%\FieldRecipes`. Snapshots hold the words of your recipes, not the photos.
 
 MIT licensed. Not affiliated with Day One, Automattic or Field Notes.

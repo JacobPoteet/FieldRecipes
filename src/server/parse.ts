@@ -1,4 +1,5 @@
 import { standingOf, textOf, type Group, type Line, type Part, type Recipe } from "../shared/recipe.ts";
+import { isNamed } from "../shared/settings.ts";
 import { blocksOf, type Block } from "./blocks.ts";
 
 // Sorts an entry's lines into a recipe. The headings are what Jacob types,
@@ -16,7 +17,8 @@ const SECTIONS: readonly [RegExp, Section][] = [
 ];
 const YIELD = /^(?:yields?|serves|servings|makes)\b[\s:]*(.*)$/i;
 
-export function recipeOf(entry: RawEntry): Recipe {
+// `extras` names the ingredient groups that are only ideas.
+export function recipeOf(entry: RawEntry, extras: readonly string[] = []): Recipe {
   const parts: Record<Section, Block[]> = { top: [], ingredients: [], directions: [], notes: [] };
   let section: Section = "top";
   for (const block of blocksOf(entry)) {
@@ -34,7 +36,7 @@ export function recipeOf(entry: RawEntry): Recipe {
   // The first line names the recipe, unless it is the yield.
   const title = yieldAt === 0 ? null : (rest[0] && textOf(rest[0])) || null;
 
-  const groups = groupsOf(parts.ingredients);
+  const groups = groupsOf(parts.ingredients).map((group): Group => (group.name && isNamed(group.name, extras) ? { ...group, extra: true } : group));
   const steps = stepsOf(parts.directions);
   const missing: Part[] = [];
   if (!title) missing.push("title");
