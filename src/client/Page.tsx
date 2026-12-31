@@ -1,39 +1,67 @@
-import { useState } from "react";
-import { unusedIn, type Check, type Problem, type Shelved } from "../shared/check.ts";
+import { useState, type ReactNode } from "react";
+import { openIn, textAt, type Check, type Finding, type Part, type Problem, type Shelved, type Spot } from "../shared/check.ts";
 import { itemsOf, type Line } from "../shared/recipe.ts";
 import { api, problemOf } from "./api.ts";
 import { capital, dayOf, missingOf, nameOf, piecesOf, type Mark } from "./words.ts";
 
-// What someone points at: an ingredient, or a food the list lacks.
-type Pointed = { kind: "item" | "unlisted"; at: number };
+export type Change = (id: string, change: Partial<Shelved>) => void;
 
-export function Page({ recipe, onChecked }: { recipe: Shelved; onChecked: (id: string, check: Check) => void }) {
+// What someone points at: an ingredient, or something in the list of findings.
+type Pointed = { kind: "item" | "unlisted" | "slip"; index: number };
+type Pointing = (kind: Pointed["kind"], index: number) => object;
+
+export function Page({ recipe, onChange }: { recipe: Shelved; onChange: Change }) {
   const [hovered, setHovered] = useState<Pointed | null>(null);
   // A click holds the mark, since a long step may need scrolling to.
   const [held, setHeld] = useState<Pointed | null>(null);
   const pointed = hovered ?? held;
   const { check } = recipe;
   const items = itemsOf(recipe);
-  const unused = new Set(check ? unusedIn(check) : []);
+  const open = openIn(recipe);
+  const unused = new Map(open.flatMap((each) => (each.kind === "unused" ? [[each.index, each]] : [])));
 
-  const pointing = (kind: Pointed["kind"], at: number) => ({
-    onPointerEnter: () => setHovered({ kind, at }),
+  const pointing: Pointing = (kind, index) => ({
+    onPointerEnter: () => setHovered({ kind, index }),
     onPointerLeave: () => setHovered(null),
-    onFocus: () => setHovered({ kind, at }),
+    onFocus: () => setHovered({ kind, index }),
     onBlur: () => setHovered(null),
-    onClick: () => setHeld((held) => (held?.kind === kind && held.at === at ? null : { kind, at })),
-    "aria-pressed": held?.kind === kind && held.at === at,
+    onClick: () => setHeld((held) => (held?.kind === kind && held.index === index ? null : { kind, index })),
+    "aria-pressed": held?.kind === kind && held.index === index,
   });
 
-  const lit = !check || !pointed ? [] : pointed.kind === "item" ? (check.uses[pointed.at] ?? []) : [check.unlisted[pointed.at]!].filter(Boolean);
-  const marksOn = (step: number): Mark[] => [...lit.filter((use) => use.step === step).map(({ at, end }) => ({ at, end, kind: "lit" as const })), ...(check?.unlisted ?? []).filter((each) => each.step === step).map(({ at, end }) => ({ at, end, kind: "unlisted" as const }))];
+  const inStep = ({ step, at, end }: { step: number; at: number; end: number }): Spot => ({ part: "step", place: step, at, end });
+  const spotsOf = ({ kind, index }: Pointed): Spot[] => {
+    if (!check) return [];
+    if (kind === "item") return (check.uses[index] ?? []).map(inStep);
+    const spot = kind === "unlisted" ? check.unlisted[index] : check.slips[index];
+    return !spot ? [] : "part" in spot ? [spot] : [inStep(spot)];
+  };
+  const lit = pointed ? spotsOf(pointed) : [];
+  const marksOn = (part: Part, place: number): Mark[] => {
+    const here = (spot: Spot) => spot.part === part && spot.place === place;
+    return [
+      ...lit.filter(here).map(({ at, end }): Mark => ({ at, end, kind: "lit" })),
+      ...open.flatMap((finding): Mark[] => {
+        if (finding.kind === "unused") return [];
+        const [spot] = spotsOf({ kind: finding.kind, index: finding.index });
+        if (!spot || !here(spot)) return [];
+        return [finding.kind === "slip" ? { at: spot.at, end: spot.end, kind: "slip", fix: check!.slips[finding.index]!.fix } : { at: spot.at, end: spot.end, kind: "unlisted" }];
+      }),
+    ];
+  };
+
+  const mark = async (finding: Finding | null) => {
+    setHovered(null);
+    setHeld(null);
+    onChange(recipe.id, { fine: await api.fine(recipe.id, finding?.key ?? null) });
+  };
 
   // Where each group's first ingredient stands among them all.
   const firsts = recipe.groups.map((_, i) => recipe.groups.slice(0, i).reduce((sum, group) => sum + group.items.length, 0));
   return (
     <article>
       <header>
-        <h1 className={recipe.title ? undefined : "untitled"}>{nameOf(recipe)}</h1>
+        <h1 className={recipe.title ? undefined : "untitled"}>{recipe.title ? <Words line={[{ text: recipe.title }]} marks={marksOn("title", 0)} /> : nameOf(recipe)}</h1>
         <dl className="form">
           <Field name="Date">{dayOf(recipe, "long")}</Field>
           <Field name="Yields">{recipe.yields}</Field>
@@ -48,7 +76,7 @@ export function Page({ recipe, onChecked }: { recipe: Shelved; onChecked: (id: s
         ))}
       </header>
 
-      {check && <Checked recipe={recipe} check={check} items={items} pointing={pointing} onChecked={onChecked} />}
+      {check && <Checked recipe={recipe} check={check} open={open} pointing={pointing} mark={mark} onChange={onChange} />}
 
       <div className="columns">
         <section>
@@ -59,20 +87,20 @@ export function Page({ recipe, onChecked }: { recipe: Shelved; onChecked: (id: s
               {group.name && <h3>{group.name}</h3>}
               <ul className="items">
                 {group.items.map((item, place) => {
-                  const at = firsts[i]! + place;
+                  const index = firsts[i]! + place;
+                  const finding = unused.get(index);
+                  const words = <Words line={[{ text: item }]} marks={marksOn("item", index)} />;
+                  if (!check) return <li key={index}>{words}</li>;
                   return (
-                    <li key={at}>
-                      {check ? (
-                        <button type="button" className="item" {...pointing("item", at)}>
-                          <span className="what">
-                            {item}
-                            {unused.has(at) && <Circle />}
-                          </span>
-                          <span className={unused.has(at) ? "where pencil" : "where"}>{unused.has(at) ? "not used" : stepsOf(check, at)}</span>
-                        </button>
-                      ) : (
-                        <span className="item">{item}</span>
-                      )}
+                    <li key={index}>
+                      <button type="button" className="item" {...pointing("item", index)}>
+                        <span className="what">
+                          {words}
+                          {finding && <Circle />}
+                        </span>
+                        <span className={finding ? "where pencil" : "where"}>{stepsOf(check, index)}</span>
+                      </button>
+                      {finding && <Fine what={`${item}, not used`} onFine={() => mark(finding)} />}
                     </li>
                   );
                 })}
@@ -86,8 +114,8 @@ export function Page({ recipe, onChecked }: { recipe: Shelved; onChecked: (id: s
           {recipe.steps.length === 0 && <Blank lines={5} />}
           <ol className="steps">
             {recipe.steps.map((line, step) => (
-              <li key={step} className={lit.some((use) => use.step === step) ? "lit" : undefined}>
-                <Words line={line} marks={marksOn(step)} />
+              <li key={step} className={lit.some((spot) => spot.part === "step" && spot.place === step) ? "lit" : undefined}>
+                <Words line={line} marks={marksOn("step", step)} />
               </li>
             ))}
           </ol>
@@ -100,7 +128,7 @@ export function Page({ recipe, onChecked }: { recipe: Shelved; onChecked: (id: s
           <ul className="notes">
             {recipe.notes.map((line, i) => (
               <li key={i}>
-                <Words line={line} />
+                <Words line={line} marks={marksOn("note", i)} />
               </li>
             ))}
           </ul>
@@ -110,26 +138,49 @@ export function Page({ recipe, onChecked }: { recipe: Shelved; onChecked: (id: s
   );
 }
 
-const Field = ({ name, children }: { name: string; children: React.ReactNode }) => (
+const Field = ({ name, children }: { name: string; children: ReactNode }) => (
   <div>
     <dt>{name}</dt>
-    <dd>{children || <>&nbsp;<span className="unseen">none</span></>}</dd>
+    <dd>
+      {children || (
+        <>
+          &nbsp;<span className="unseen">none</span>
+        </>
+      )}
+    </dd>
   </div>
 );
 
 function stepsOf(check: Check, item: number): string {
   const steps = [...new Set(check.uses[item]!.map((use) => use.step + 1))];
-  return `${steps.length === 1 ? "step" : "steps"} ${steps.join(", ")}`;
+  return steps.length === 0 ? "not used" : `${steps.length === 1 ? "step" : "steps"} ${steps.join(", ")}`;
 }
 
 function Words({ line, marks = [] }: { line: Line; marks?: Mark[] }) {
   return piecesOf(line, marks).map((piece, i) => {
-    let words: React.ReactNode = piece.text;
+    let words: ReactNode = piece.text;
     if (piece.italic) words = <em>{words}</em>;
     if (piece.bold) words = <strong>{words}</strong>;
     if (piece.unlisted) words = <span className="unlisted">{words}</span>;
-    return piece.lit ? <mark key={i}>{words}</mark> : <span key={i}>{words}</span>;
+    if (piece.slip) words = <del>{words}</del>;
+    if (piece.lit) words = <mark>{words}</mark>;
+    return (
+      <span key={i}>
+        {words}
+        {piece.fix && <ins> {piece.fix}</ins>}
+      </span>
+    );
   });
+}
+
+// For a finding he meant. It comes off the page, and is not counted again.
+function Fine({ what, onFine }: { what: string; onFine: () => Promise<void> }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <button type="button" className="fine" aria-label={`This is fine: ${what}`} onClick={() => void onFine().catch(() => setFailed(true))}>
+      {failed ? "not saved" : "fine"}
+    </button>
+  );
 }
 
 // Empty lines to fill in, as a printed form leaves them.
@@ -149,21 +200,23 @@ const Circle = () => (
   </svg>
 );
 
-type CheckedProps = { recipe: Shelved; check: Check; items: string[]; pointing: (kind: Pointed["kind"], at: number) => object; onChecked: (id: string, check: Check) => void };
+type CheckedProps = { recipe: Shelved; check: Check; open: Finding[]; pointing: Pointing; mark: (finding: Finding | null) => Promise<void>; onChange: Change };
 
-// Both ways through the recipe, in a sentence each.
-function Checked({ recipe, check, items, pointing, onChecked }: CheckedProps) {
+// What the check found, a line for each kind.
+function Checked({ recipe, check, open, pointing, mark, onChange }: CheckedProps) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [signing, setSigning] = useState(false);
-  const unused = unusedIn(check).length;
+  const items = check.uses.length;
+  const of = (kind: Finding["kind"]) => open.filter((finding) => finding.kind === kind);
+  const [unused, unlisted, slips] = [of("unused").length, of("unlisted"), of("slip")];
 
   const ask = async () => {
     setBusy(true);
     setProblem(null);
     setSigning(false);
     try {
-      onChecked(recipe.id, await api.check(recipe.id));
+      onChange(recipe.id, { check: await api.check(recipe.id) });
     } catch (error) {
       setProblem(problemOf(error));
     } finally {
@@ -183,30 +236,59 @@ function Checked({ recipe, check, items, pointing, onChecked }: CheckedProps) {
     <section className="check" aria-live="polite">
       <div>
         {check.by === "name" ? (
-          <p>{unused === 0 ? "The directions account for every ingredient." : `By name alone, the directions leave out ${unused} of ${items.length} ingredients.`} Claude can read them closely, and find what the list lacks.</p>
-        ) : unused + check.unlisted.length === 0 ? (
-          <p>Every ingredient is used, and the list lacks nothing.</p>
+          <p>{unused === 0 ? "The directions account for every ingredient." : `By name alone, the directions leave out ${unused} of ${items} ingredients.`} Claude can read them closely, and find misspellings and what the list lacks.</p>
         ) : (
           <>
+            {open.length === 0 && <p>{recipe.fine.length > 0 ? "Nothing is left to fix." : "Every ingredient is used, the list lacks nothing, and the spelling is right."}</p>}
             {unused > 0 && (
               <p>
-                {unused} of {items.length} ingredients {unused === 1 ? "is" : "are"} never used.
+                {unused} of {items} ingredients {unused === 1 ? "is" : "are"} never used.
               </p>
             )}
-            {check.unlisted.length > 0 && (
+            {unlisted.length > 0 && (
               <p>
                 Not in the list:{" "}
-                {check.unlisted.map((each, i) => (
-                  <span key={i}>
-                    {i > 0 && ", "}
-                    <button type="button" className="found" {...pointing("unlisted", i)}>
-                      <span className="unlisted">{capital(each.name)}</span> (step {each.step + 1})
-                    </button>
-                  </span>
-                ))}
+                {unlisted.map((finding, i) => {
+                  const { name, step } = check.unlisted[finding.index]!;
+                  return (
+                    <span key={finding.index} className="found">
+                      <button type="button" {...pointing("unlisted", finding.index)}>
+                        <span className="unlisted">{capital(name)}</span> (step {step + 1})
+                      </button>
+                      <Fine what={`${name}, not in the list`} onFine={() => mark(finding)} />
+                      {i < unlisted.length - 1 && ", "}
+                    </span>
+                  );
+                })}
+              </p>
+            )}
+            {slips.length > 0 && (
+              <p>
+                Spelling:{" "}
+                {slips.map((finding, i) => {
+                  const slip = check.slips[finding.index]!;
+                  const word = textAt(recipe, slip).slice(slip.at, slip.end);
+                  return (
+                    <span key={finding.index} className="found">
+                      <button type="button" {...pointing("slip", finding.index)}>
+                        <del>{word}</del> <ins>{slip.fix}</ins>
+                      </button>
+                      <Fine what={`the spelling of ${word}`} onFine={() => mark(finding)} />
+                      {i < slips.length - 1 && ", "}
+                    </span>
+                  );
+                })}
               </p>
             )}
           </>
+        )}
+        {recipe.fine.length > 0 && (
+          <p className="marked">
+            You marked {recipe.fine.length} as fine.{" "}
+            <button type="button" className="fine" onClick={() => void mark(null).catch((error: unknown) => setProblem(problemOf(error)))}>
+              Show {recipe.fine.length === 1 ? "it" : "them"} again
+            </button>
+          </p>
         )}
         {problem && !signing && (
           <p className="pencil" role="alert">

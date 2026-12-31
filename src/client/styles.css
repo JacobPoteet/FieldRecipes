@@ -256,12 +256,21 @@ ol {
 }
 
 .cover footer {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+  display: grid;
+  gap: 10px;
   padding: 14px 28px 18px;
   border-top: 1px solid var(--cover-ink);
   font: 400 14px / 20px var(--printed);
+}
+
+.cover footer div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cover footer .press {
+  flex: none;
 }
 
 /* The page */
@@ -377,6 +386,47 @@ ol {
 
 .group + .group {
   margin-top: var(--square);
+}
+
+.items li {
+  display: flex;
+  gap: 10px;
+}
+
+/* Quiet, since most findings are there to be fixed */
+.fine {
+  flex: none;
+  color: var(--faded);
+  font: 400 14px / var(--square) var(--printed);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.fine:hover {
+  color: var(--ink);
+}
+
+.found .fine {
+  margin-left: 6px;
+}
+
+/* Within a line of words, a smaller one must not make the line taller */
+.check p .fine {
+  line-height: 1;
+}
+
+.marked {
+  color: var(--faded);
+}
+
+del {
+  text-decoration: line-through var(--pencil) 1.5px;
+}
+
+ins {
+  color: var(--pencil);
+  text-decoration: none;
 }
 
 .item {

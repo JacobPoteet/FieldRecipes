@@ -22,7 +22,8 @@ setTimeout(() => {
     return { ingredient: i + 1, steps: step ? [{ step: step[0], words: step[1] }] : [] };
   });
   const unlisted = soup ? [{ name: "Grilled cheese", step: 5, words: "grilled cheese" }, { name: "Red pepper flakes", step: 5, words: "red pepper flakes" }] : [];
-  say({ type: "result", subtype: "success", is_error: false, result: "", structured_output: { uses, unlisted } });
+  const slips = soup ? [{ part: "step", number: 3, word: "Simer", fix: "Simmer" }] : [];
+  say({ type: "result", subtype: "success", is_error: false, result: "", structured_output: { uses, unlisted, slips } });
 }, Number(process.env.CLAUDE_CONFIG_DIR ? 300 : 0));
 
 function say(answer: unknown): void {

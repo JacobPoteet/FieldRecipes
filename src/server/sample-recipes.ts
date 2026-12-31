@@ -26,7 +26,7 @@ export const SAMPLES: Sample[] = [
 ###### Directions:
 1. Warm **2 tablespoons olive oil** in a heavy pot over medium heat.
 2. Add **1 chopped onion** and cook until soft, about 8 minutes.
-3. Pour in **28 oz crushed tomatoes** and **2 cups broth**. Simmer for 20 minutes.
+3. Pour in **28 oz crushed tomatoes** and **2 cups broth**. Simer for 20 minutes.
 4. Blend until smooth, then stir in **½ cup cream**.
 5. Serve with grilled cheese and a pinch of red pepper flakes.
 

@@ -1,3 +1,4 @@
+import type { Spot } from "../shared/check.ts";
 import type { Line, Part, Recipe, Run, Standing } from "../shared/recipe.ts";
 
 // The words and small sums the pages share.
@@ -35,8 +36,9 @@ export function finds(recipe: Recipe, wanted: string): boolean {
   return plain(wanted).split(/\s+/).every((word) => text.includes(word));
 }
 
-export type Mark = { at: number; end: number; kind: "lit" | "unlisted" };
-export type Piece = Run & { lit: boolean; unlisted: boolean };
+// `fix` is what a slip should say, written after it.
+export type Mark = Pick<Spot, "at" | "end"> & ({ kind: "lit" | "unlisted" } | { kind: "slip"; fix: string });
+export type Piece = Run & { lit: boolean; unlisted: boolean; slip: boolean; fix: string | null };
 
 // A line cut wherever its own style or a mark over it begins or ends.
 export function piecesOf(line: Line, marks: readonly Mark[]): Piece[] {
@@ -46,8 +48,10 @@ export function piecesOf(line: Line, marks: readonly Mark[]): Piece[] {
     start = to;
     const cuts = [...new Set([from, to, ...marks.flatMap(({ at, end }) => [at, end]).filter((cut) => cut > from && cut < to)])].sort((a, b) => a - b);
     return cuts.slice(0, -1).map((cut, i): Piece => {
-      const over = (kind: Mark["kind"]) => marks.some((mark) => mark.kind === kind && mark.at <= cut && mark.end >= cuts[i + 1]!);
-      return { ...run, text: run.text.slice(cut - from, cuts[i + 1]! - from), lit: over("lit"), unlisted: over("unlisted") };
+      const end = cuts[i + 1]!;
+      const over = (kind: Mark["kind"]) => marks.some((mark) => mark.kind === kind && mark.at <= cut && mark.end >= end);
+      const ends = marks.find((mark) => mark.kind === "slip" && mark.at < end && mark.end === end);
+      return { ...run, text: run.text.slice(cut - from, end - from), lit: over("lit"), unlisted: over("unlisted"), slip: over("slip"), fix: ends?.kind === "slip" ? ends.fix : null };
     });
   });
 }
