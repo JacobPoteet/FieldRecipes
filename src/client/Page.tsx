@@ -1,11 +1,12 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { openIn, textAt, type Check, type Finding, type Part, type Problem, type Shelved, type Spot } from "../shared/check.ts";
+import { amountIn, figuresIn, remarkIn } from "../shared/amounts.ts";
 import { isExtra, itemsOf, type Group, type Line } from "../shared/recipe.ts";
 import { without, type Settings } from "../shared/settings.ts";
 import { api, problemOf } from "./api.ts";
 import { Icon } from "./icons.tsx";
 import type { OnSettings } from "./SettingsPage.tsx";
-import { amountIn, capital, dayOf, figuresIn, missingOf, nameOf, piecesOf, remarkIn, type Mark } from "./words.ts";
+import { capital, dayOf, missingOf, nameOf, piecesOf, type Mark } from "./words.ts";
 
 // `what` says in a few words what was marked, for the undo button.
 type OnFine = (keys: string[], what: string) => Promise<void>;

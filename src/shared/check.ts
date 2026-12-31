@@ -1,3 +1,4 @@
+import type { Draft } from "./draft.ts";
 import { isExtra, itemsOf, textOf, type Recipe } from "./recipe.ts";
 import type { Settings } from "./settings.ts";
 
@@ -48,6 +49,8 @@ export type Shelf = {
   // The journals to choose from, when none is called Recipes.
   choices: Journal[];
   recipes: Shelved[];
+  // Being written here, the last one touched first.
+  drafts: Draft[];
 };
 // What went wrong, in words for the page. `claude` when signing in to Claude
 // would fix it, and `halts` when asking about another recipe would go the same.

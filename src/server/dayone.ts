@@ -18,6 +18,8 @@ const EMPTY = "Day One has no journals on this PC yet. Run dayone sync in a term
 const UNKNOWN = "Day One’s command line tool gave an answer Field Recipes does not know. Try npm install -g @dayone/cli@latest.";
 
 const QUICK_MS = 20_000;
+// A photo is encrypted and given a thumbnail as it is saved.
+const WRITE_MS = 60_000;
 // The first sync brings down every journal, which can take a while.
 const SYNC_MS = 10 * 60_000;
 // How often to try again while another program syncs, and how long between.
@@ -26,7 +28,8 @@ const BUSY_MS = 3000;
 // Entries to a page of a journal's list.
 const PAGE = 200;
 
-export type Run = (args: string[], timeout?: number) => Promise<string>;
+export type Run = (args: string[], timeout?: number, input?: string) => Promise<string>;
+export type NewEntry = { id: string; journal: string; at: number; zone: string; tags: string[]; body: string; photo: string | null };
 
 const journals = z.object({ items: z.array(z.looseObject({ id: z.string(), name: z.string().nullish() })) });
 // Entries go back years and through every version of the apps, so one that
@@ -103,6 +106,20 @@ export class DayOne {
     }
   }
 
+  // Saves a new entry on this PC and queues it for the next sync. The words go
+  // in through stdin, since every program can read another's arguments.
+  async write({ id, journal, at, zone, tags, body, photo }: NewEntry): Promise<void> {
+    const args = ["entry", "write", "--journal-id", journal, "--entry-id", id, "--date", new Date(at).toISOString(), "--time-zone", zone, ...tags.map((tag) => `--tag=${tag}`), "--body-stdin"];
+    if (photo) args.push("--attach", photo, "--attach-type", "image");
+    read(z.object({ ok: z.literal(true), entry_id: z.literal(id) }), await this.#run(args, WRITE_MS, body));
+  }
+
+  // Puts what Day One turned down back in line for the next sync.
+  async retry(journal: string): Promise<void> {
+    const { items } = read(outbox, await this.#run(["outbox", "list"]));
+    for (const { id, status } of items) if (status === "failed" && id.split(":")[1] === journal) await this.#run(["outbox", "retry", "--id", id]);
+  }
+
   // Entries of a journal changed on this PC that Day One does not have yet. An
   // entry's photos queue apart from its words, under ids that name it too.
   async queued(journal: string): Promise<{ waiting: string[]; refused: string[] }> {
@@ -152,10 +169,10 @@ export function findDayOne(env: Env, platform: string = process.platform, exists
 }
 
 export function runner(env: Env): Run {
-  return async (args, timeout = QUICK_MS) => {
+  return async (args, timeout = QUICK_MS, input) => {
     const program = findDayOne(env);
     if (!program) throw new DayOneError(MISSING);
-    const { error, stdout, stderr } = await launch(program, args, { ...passEnv(env, /^(dayone_.*|do_not_track)$/i), DAYONE_NO_UPDATE_NOTIFIER: "1" }, { timeout });
+    const { error, stdout, stderr } = await launch(program, args, { ...passEnv(env, /^(dayone_.*|do_not_track)$/i), DAYONE_NO_UPDATE_NOTIFIER: "1" }, { timeout, input });
     if (error) throw new DayOneError(wordsFor(error, stderr));
     return stdout;
   };

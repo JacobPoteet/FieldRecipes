@@ -5,6 +5,7 @@ import { z } from "zod";
 import { textAt, type Check, type Part, type Slip, type Unlisted, type Use } from "../shared/check.ts";
 import { findByName } from "../shared/match.ts";
 import { itemsOf, textOf, type Recipe } from "../shared/recipe.ts";
+import { isNear } from "../shared/small.ts";
 import { launch, openTerminal, passEnv, type Env, type Options, type Ran } from "./program.ts";
 
 // Checks a recipe with Claude Code, the `claude` program, on the sign-in it
@@ -34,6 +35,7 @@ export class ClaudeError extends Error {
 
 const MISSING = "Claude Code is not on this PC. Install it from claude.com/claude-code.";
 const SIGNED_OUT = "Claude is signed out on this PC.";
+const PARTIAL = "Claude’s answer did not cover the whole recipe. Try again.";
 
 const MODEL = "sonnet";
 const TIMEOUT_MS = 90_000;
@@ -100,17 +102,22 @@ export class Claude {
     this.#run = run ?? runner(env);
   }
 
-  // The recipe goes in through stdin, since every program can read another's
-  // arguments.
   async check(recipe: Recipe, now = Date.now()): Promise<Check> {
-    const args = ["-p", "--model", MODEL, "--effort", "low", "--tools", "", "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--output-format", "json", "--json-schema", JSON.stringify(SCHEMA), "--system-prompt", PROMPT];
-    const { error, stdout, stderr } = await this.#run(args, { input: written(recipe), timeout: TIMEOUT_MS });
+    const check = settle(recipe, await this.ask(PROMPT, SCHEMA, written(recipe), answer), now);
+    if (!check) throw new ClaudeError(PARTIAL);
+    return check;
+  }
+
+  // One question, and an answer in the shape asked for. The words go in through
+  // stdin, since every program can read another's arguments.
+  async ask<T>(prompt: string, schema: object, input: string, shape: z.ZodType<T>): Promise<T> {
+    const args = ["-p", "--model", MODEL, "--effort", "low", "--tools", "", "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--output-format", "json", "--json-schema", JSON.stringify(schema), "--system-prompt", prompt];
+    const { error, stdout, stderr } = await this.#run(args, { input, timeout: TIMEOUT_MS });
     const said = parse(reply, stdout);
     if (error || !said || said.is_error) throw errorFor(error, said?.result || stderr);
-    const read = answer.safeParse(said.structured_output);
-    const check = read.success ? settle(recipe, read.data, now) : null;
-    if (!check) throw new ClaudeError("Claude’s answer did not cover the whole recipe. Check it again.");
-    return check;
+    const read = shape.safeParse(said.structured_output);
+    if (!read.success) throw new ClaudeError(PARTIAL);
+    return read.data;
   }
 
   // Opens a terminal that signs Claude Code in. The browser it opens needs to
@@ -179,18 +186,7 @@ export function isSlip(word: string, fix: string): boolean {
   const [from, to] = [word.toLowerCase(), fix.toLowerCase()];
   const bare = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
   if (bare(from) === bare(to) || /\d/.test(from + to) || from.split(/\s+/).length !== to.split(/\s+/).length) return false;
-  return distance(from, to) <= Math.max(2, Math.floor(from.length / 3));
-}
-
-// Letters to put in, take out or change to get from one to the other.
-function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)));
-    row = next;
-  }
-  return row[b.length]!;
+  return isNear(from, to);
 }
 
 // Where the words are in the text, whatever their case, quotes and spacing.
@@ -212,7 +208,7 @@ function parse<T>(shape: z.ZodType<T>, text: string): T | null {
 
 function errorFor(error: Ran["error"], said: string): ClaudeError {
   if (error?.code === "ENOENT") return new ClaudeError(MISSING, { halts: true });
-  if (error?.killed) return new ClaudeError("Claude took too long to answer. Check it again.");
+  if (error?.killed) return new ClaudeError("Claude took too long to answer. Try again.");
   if (/authenticat|log ?in|signed out|oauth|api key/i.test(said)) return new ClaudeError(SIGNED_OUT, { signedOut: true });
   if (/usage limit|limit reached|hit your .*limit/i.test(said)) return new ClaudeError("Claude has reached its usage limit for now.", { halts: true });
   const last = said.trim().split("\n").at(-1)?.trim().slice(0, 200);

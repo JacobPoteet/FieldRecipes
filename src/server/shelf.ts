@@ -4,20 +4,24 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { Check, Journal, Shelf, Shelved, Snapshot, Sync } from "../shared/check.ts";
 import { diffRecipes, type RecipeDiff } from "../shared/diff.ts";
+import { bodyOf, DRAFT_ID, recipeOfDraft, type Draft, type Fields } from "../shared/draft.ts";
 import { findByName } from "../shared/match.ts";
 import { itemsOf, textOf, type Recipe } from "../shared/recipe.ts";
 import { settings, type Settings, type SettingsChange } from "../shared/settings.ts";
+import type { Tidied } from "../shared/tidy.ts";
 import { Claude, VERSION } from "./claude.ts";
 import { DayOne } from "./dayone.ts";
+import { Drafts } from "./drafts.ts";
 import { recipeOf, type RawEntry } from "./parse.ts";
 import { replaceFile } from "./replace-file.ts";
+import { Scribe } from "./scribe.ts";
 import { Snapshots } from "./snapshots.ts";
 
 // The recipes and what is known of each. Day One holds the recipes; the only
 // things kept here, in `home`, are the settings (settings.json), when they last
 // synced (synced.json), what Claude found (checks.json), which it can always
-// find again, and two that nobody can: the findings marked as fine (fine.json)
-// and the snapshots.
+// find again, and three that nobody can: the findings marked as fine
+// (fine.json), the snapshots, and the drafts.
 
 const JOURNAL = "recipes";
 
@@ -36,6 +40,9 @@ export class Shelves {
   #dayone: DayOne;
   #claude: Claude;
   #snapshots: Snapshots;
+  #drafts: Drafts;
+  #scribe: Scribe;
+  #sending = new Map<string, Promise<unknown>>();
   #checks: Promise<Record<string, Check>> | null = null;
   // Writes run one after another, each with everything known by then.
   #writes: Promise<void> = Promise.resolve();
@@ -48,6 +55,8 @@ export class Shelves {
     this.#dayone = dayone;
     this.#claude = claude;
     this.#snapshots = new Snapshots(home);
+    this.#drafts = new Drafts(home);
+    this.#scribe = new Scribe(claude);
   }
 
   // Read afresh from Day One's copy on this PC each time, so nothing here goes
@@ -55,13 +64,15 @@ export class Shelves {
   async shelf(news: string[] = []): Promise<Shelf> {
     const chosen = await this.settings();
     const { journal, choices } = await this.#journal(chosen);
-    if (!journal) return { settings: chosen, sync: { at: null, waiting: [], refused: [], known: false }, news, journal, choices, recipes: [] };
+    if (!journal) return { settings: chosen, sync: { at: null, waiting: [], refused: [], known: false }, news, journal, choices, recipes: [], drafts: await this.#drafts.list() };
     const entries = await this.#dayone.entries(journal.id);
     // The recipes still show when a snapshot cannot be written.
     await this.#snapshots.take(entries, { by: "app" }).catch((error: unknown) => console.error("snapshot", error));
     const [sync, known, fine] = [await this.#sync(journal.id), await this.#known(), (await this.#fine()) ?? {}];
     const recipes = entries.map((entry) => recipeOf(entry, chosen.extras));
+    const there = new Set(entries.map(({ id }) => id));
     return {
+      drafts: (await this.#drafts.list()).filter(({ id }) => !there.has(id)),
       settings: chosen,
       sync,
       news,
@@ -76,6 +87,7 @@ export class Shelves {
     if (!journal) throw new ShelfError("Choose the recipes journal first.");
     // Reading first keeps a snapshot of how things were.
     const before = await this.#entriesNow(journal.id);
+    await this.#dayone.retry(journal.id);
     await this.#dayone.sync(journal.id);
     await this.#save("synced.json", { journal: journal.id, at: Date.now() });
     const was = new Map(before.map((entry) => [entry.id, recipeOf(entry)]));
@@ -138,9 +150,10 @@ export class Shelves {
 
   async check(id: string): Promise<Check> {
     const { journal } = await this.#journal(await this.settings());
-    const entry = journal && (await this.#dayone.entries(journal.id)).find((each) => each.id === id);
-    if (!entry) throw new ShelfError("That recipe is no longer in Day One.");
-    const recipe = recipeOf(entry);
+    const draft = DRAFT_ID.test(id) ? await this.#drafts.get(id) : null;
+    const entry = journal && (!draft || draft.sent) ? (await this.#dayone.entries(journal.id)).find((each) => each.id === id) : null;
+    if (!entry && !draft) throw new ShelfError("That recipe is no longer in Day One.");
+    const recipe = entry ? recipeOf(entry) : recipeOfDraft(draft!);
     if (!checkable(recipe)) throw new ShelfError("A recipe needs ingredients and directions before it can be checked.");
     const key = keyOf(recipe);
     const running = this.#checking.get(key) ?? this.#ask(key, recipe);
@@ -161,6 +174,48 @@ export class Shelves {
     });
     this.#marks = marked.catch(() => undefined);
     return marked;
+  }
+
+  putDraft(draft: Draft): Promise<Draft> {
+    return this.#drafts.put(draft);
+  }
+
+  addPhoto(id: string, type: string, bytes: Uint8Array): Promise<string> {
+    return this.#drafts.photo(id, type, bytes);
+  }
+
+  photoAt(name: string): string {
+    return this.#drafts.file(name);
+  }
+
+  // Makes a draft an entry of the journal on this PC, waiting for the next
+  // sync. Pressing it twice, or stopping halfway, still makes one: the entry
+  // has the draft's own id, and is only written when it is not there.
+  send(id: string): Promise<Shelf> {
+    const sent = (this.#sending.get(id) ?? Promise.resolve()).then(async () => {
+      const [draft, { journal }] = [await this.#drafts.get(id), await this.#journal(await this.settings())];
+      if (!draft || !journal) throw new ShelfError(draft ? "Choose the recipes journal first." : "There is no such draft.");
+      if (draft.of) throw new ShelfError("Day One’s tool cannot change an entry yet. This one waits here.");
+      const recipe = recipeOfDraft(draft);
+      if (!recipe.title) throw new ShelfError("Give the recipe a title first.");
+      const there = (await this.#dayone.entries(journal.id)).some((entry) => entry.id === id);
+      const at = Date.now();
+      if (!there) {
+        if (draft.sent) throw new ShelfError("That recipe was sent before, and has been deleted from Day One since.");
+        await this.#dayone.write({ id, journal: journal.id, at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, tags: draft.tags, body: bodyOf(draft), photo: draft.photo && this.#drafts.file(draft.photo) });
+      }
+      if (!draft.sent) await this.#drafts.sent(id, at);
+    });
+    this.#sending.set(id, sent.catch(() => undefined));
+    return sent.then(() => this.shelf());
+  }
+
+  sort(filed: Fields, rough: string): Promise<Fields> {
+    return this.#scribe.sort(filed, rough);
+  }
+
+  tidy(fields: Fields): Promise<Tidied> {
+    return this.#scribe.tidy(fields);
   }
 
   signIn(): Promise<void> {
