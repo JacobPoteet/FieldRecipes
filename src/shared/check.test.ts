@@ -13,6 +13,13 @@ test("a finding is known by the recipe's words, not Claude's", () => {
   ]);
 });
 
+test("an extra need not be used", () => {
+  const [peas, carrots] = ["Peas", "Carrots"];
+  const unusedOf = (groups: Recipe["groups"]) => findingsOf({ ...recipe, groups }, { ...check, uses: [[], []], unlisted: [], slips: [] }).map(({ index }) => index);
+  expect(unusedOf([{ name: "Core", items: [peas!] }, { name: "Extras", items: [carrots!], extra: true }])).toEqual([0]);
+  expect(unusedOf([{ name: null, items: ["Peas (optional)", carrots!] }])).toEqual([1]);
+});
+
 test("one marked as fine is no longer open", () => {
   expect(openIn({ ...recipe, check, fine: ["unused:2 carrots", "slip:other"] }).map(({ kind }) => kind)).toEqual(["unlisted", "slip"]);
   expect(openIn({ ...recipe, check: null, fine: [] })).toEqual([]);

@@ -1,4 +1,5 @@
-import { itemsOf, textOf, type Recipe } from "./recipe.ts";
+import { isExtra, itemsOf, textOf, type Recipe } from "./recipe.ts";
+import type { Settings } from "./settings.ts";
 
 // Words in a step that use an ingredient, as a stretch of its text.
 export type Use = { step: number; at: number; end: number };
@@ -30,7 +31,19 @@ export type Check = {
 export type Shelved = Recipe & { check: Check | null; fine: string[] };
 
 export type Journal = { id: string; name: string };
+// How this PC's copy stands to Day One. `at` is when the recipes last came
+// through a sync whole. The lists hold recipes changed here that Day One does
+// not have yet: `waiting` for a sync, or `refused` by one. `known` is false when
+// Day One's tool would not say.
+export type Sync = { at: number | null; waiting: string[]; refused: string[]; known: boolean };
+// `changed` counts the recipes that differ from the snapshot before it.
+export type Snapshot = { id: string; at: number; name: string | null; by: "hand" | "app"; count: number; changed: number | null };
+
 export type Shelf = {
+  settings: Settings;
+  sync: Sync;
+  // Recipes the sync just now brought in or changed.
+  news: string[];
   journal: Journal | null;
   // The journals to choose from, when none is called Recipes.
   choices: Journal[];
@@ -57,8 +70,9 @@ export function textAt(recipe: Recipe, { part, place }: Pick<Spot, "part" | "pla
 export function findingsOf(recipe: Recipe, check: Check): Finding[] {
   const key = (kind: Finding["kind"], words: string) => `${kind}:${words.toLowerCase().replace(/\s+/g, " ").trim()}`;
   const words = (spot: Spot) => textAt(recipe, spot).slice(spot.at, spot.end);
+  const extra = isExtra(recipe);
   return [
-    ...check.uses.flatMap((uses, index): Finding[] => (uses.length === 0 ? [{ kind: "unused", index, key: key("unused", textAt(recipe, { part: "item", place: index })) }] : [])),
+    ...check.uses.flatMap((uses, index): Finding[] => (uses.length === 0 && !extra[index] ? [{ kind: "unused", index, key: key("unused", textAt(recipe, { part: "item", place: index })) }] : [])),
     ...check.unlisted.map((each, index): Finding => ({ kind: "unlisted", index, key: key("unlisted", words({ part: "step", place: each.step, at: each.at, end: each.end })) })),
     ...check.slips.map((slip, index): Finding => ({ kind: "slip", index, key: key("slip", words(slip)) })),
   ];

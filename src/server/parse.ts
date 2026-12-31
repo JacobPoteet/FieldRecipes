@@ -16,7 +16,8 @@ const SECTIONS: readonly [RegExp, Section][] = [
 ];
 const YIELD = /^(?:yields?|serves|servings|makes)\b[\s:]*(.*)$/i;
 
-export function recipeOf(entry: RawEntry): Recipe {
+// `extras` names the ingredient groups that are only ideas.
+export function recipeOf(entry: RawEntry, extras: readonly string[] = []): Recipe {
   const parts: Record<Section, Block[]> = { top: [], ingredients: [], directions: [], notes: [] };
   let section: Section = "top";
   for (const block of blocksOf(entry)) {
@@ -34,7 +35,7 @@ export function recipeOf(entry: RawEntry): Recipe {
   // The first line names the recipe, unless it is the yield.
   const title = yieldAt === 0 ? null : (rest[0] && textOf(rest[0])) || null;
 
-  const groups = groupsOf(parts.ingredients);
+  const groups = groupsOf(parts.ingredients).map((group): Group => (group.name && isOne(group.name, extras) ? { ...group, extra: true } : group));
   const steps = stepsOf(parts.directions);
   const missing: Part[] = [];
   if (!title) missing.push("title");
@@ -57,6 +58,12 @@ export function recipeOf(entry: RawEntry): Recipe {
     missing,
     standing: standingOf(missing),
   };
+}
+
+// "Extra" and "Extras:" are the same name.
+function isOne(name: string, names: readonly string[]): boolean {
+  const bare = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/s$/, "");
+  return names.some((each) => bare(each) === bare(name));
 }
 
 function sectionOf(text: string): Section | null {

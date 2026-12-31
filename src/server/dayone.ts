@@ -20,6 +20,9 @@ const UNKNOWN = "Day One’s command line tool gave an answer Field Recipes does
 const QUICK_MS = 20_000;
 // The first sync brings down every journal, which can take a while.
 const SYNC_MS = 10 * 60_000;
+// How often to try again while another program syncs, and how long between.
+const BUSY_TRIES = 20;
+const BUSY_MS = 3000;
 // Entries to a page of a journal's list.
 const PAGE = 200;
 
@@ -43,12 +46,16 @@ const entry = z.looseObject({
 });
 const listed = z.object({ items: z.array(entry), next_cursor: z.string().nullish(), has_more: z.boolean().nullish() });
 
+const outbox = z.object({ items: z.array(z.looseObject({ id: z.string(), status: z.string() })) });
+
 export class DayOne {
   #run: Run;
+  #wait: number;
   #syncing: Promise<void> | null = null;
 
-  constructor(run: Run = runner(process.env)) {
+  constructor(run: Run = runner(process.env), wait = BUSY_MS) {
     this.#run = run;
+    this.#wait = wait;
   }
 
   async journals(): Promise<Journal[]> {
@@ -74,31 +81,51 @@ export class DayOne {
     }
   }
 
-  // Fetches what changed in Day One, and sends whatever its outbox holds. A
-  // second press while one runs waits for the same one.
-  sync(): Promise<void> {
-    this.#syncing ??= this.#run(["sync"], SYNC_MS)
-      .then((answer) => {
-        if (reachedNothing(answer)) throw new DayOneError("Day One could not be reached. Check this PC’s connection and sync again.");
-      })
-      .finally(() => {
-        this.#syncing = null;
-      });
+  // Fetches what changed in Day One, and sends whatever its outbox holds. Done
+  // only once this journal came through whole. A second press while one runs
+  // waits for the same one.
+  sync(journal: string): Promise<void> {
+    this.#syncing ??= this.#sync(journal).finally(() => {
+      this.#syncing = null;
+    });
     return this.#syncing;
+  }
+
+  async #sync(journal: string): Promise<void> {
+    for (let tries = 1; ; tries++) {
+      const went = outcomeOf(await this.#run(["sync"], SYNC_MS), journal);
+      if (went === "done") return;
+      if (went === "offline") throw new DayOneError("Day One could not be reached.");
+      if (went === "skipped") throw new DayOneError("Day One left the recipes out of that sync.");
+      // Another program is syncing, and this one did nothing.
+      if (tries === BUSY_TRIES) throw new DayOneError("Another program is syncing Day One. Try again soon.");
+      await new Promise((resolve) => setTimeout(resolve, this.#wait));
+    }
+  }
+
+  // Entries of a journal changed on this PC that Day One does not have yet. An
+  // entry's photos queue apart from its words, under ids that name it too.
+  async queued(journal: string): Promise<{ waiting: string[]; refused: string[] }> {
+    const { items } = read(outbox, await this.#run(["outbox", "list"]));
+    const ours = items.flatMap(({ id, status }) => {
+      const [, of, entry] = id.split(":");
+      return of === journal && entry ? [{ entry, refused: status === "failed" }] : [];
+    });
+    const refused = [...new Set(ours.filter((each) => each.refused).map(({ entry }) => entry))];
+    return { refused, waiting: [...new Set(ours.map(({ entry }) => entry))].filter((entry) => !refused.includes(entry)) };
   }
 }
 
-// A sync says it went well with no network at all (DayOne-Cli issue 93), so
-// this looks at the parts: every one but the outbox failed.
-const synced = z.object({ resources: z.array(z.looseObject({ resource: z.string(), status: z.string() })).nullish() });
-export function reachedNothing(answer: string): boolean {
-  try {
-    const { resources } = synced.parse(JSON.parse(answer));
-    const fetched = (resources ?? []).filter(({ resource }) => !resource.startsWith("outbox"));
-    return fetched.length > 0 && fetched.every(({ status }) => status === "error");
-  } catch {
-    return false;
-  }
+// A sync says `ok` with no network at all (DayOne-Cli issue 93), and when
+// another holds the lock and it did nothing. So this looks at the one part that
+// matters, the journal's own entries.
+const synced = z.object({ locked: z.boolean().nullish(), resources: z.array(z.looseObject({ resource: z.string(), status: z.string() })) });
+export function outcomeOf(answer: string, journal: string): "done" | "busy" | "offline" | "skipped" {
+  const { locked, resources } = read(synced, answer);
+  if (locked) return "busy";
+  const fetched = resources.filter(({ resource }) => !resource.startsWith("outbox"));
+  if (fetched.every(({ status }) => status === "error")) return "offline";
+  return fetched.some(({ resource, status }) => resource === `entries:${journal}` && status === "success") ? "done" : "skipped";
 }
 
 function read<T>(shape: z.ZodType<T>, text: string): T {

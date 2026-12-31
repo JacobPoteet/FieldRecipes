@@ -2,22 +2,26 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { Check, Journal, Shelf, Shelved } from "../shared/check.ts";
+import type { Check, Journal, Shelf, Shelved, Snapshot, Sync } from "../shared/check.ts";
+import { diffRecipes, type RecipeDiff } from "../shared/diff.ts";
 import { findByName } from "../shared/match.ts";
 import { itemsOf, textOf, type Recipe } from "../shared/recipe.ts";
+import { settings, type Settings, type SettingsChange } from "../shared/settings.ts";
 import { Claude, VERSION } from "./claude.ts";
 import { DayOne } from "./dayone.ts";
-import { recipeOf } from "./parse.ts";
+import { recipeOf, type RawEntry } from "./parse.ts";
 import { replaceFile } from "./replace-file.ts";
+import { Snapshots } from "./snapshots.ts";
 
 // The recipes and what is known of each. Day One holds the recipes; the only
-// things kept here, in `home`, are which journal they are in (settings.json),
-// what Claude found (checks.json), which it can always find again, and the
-// findings marked as fine (fine.json), which nobody can.
+// things kept here, in `home`, are the settings (settings.json), when they last
+// synced (synced.json), what Claude found (checks.json), which it can always
+// find again, and two that nobody can: the findings marked as fine (fine.json)
+// and the snapshots.
 
 const JOURNAL = "recipes";
 
-const settings = z.object({ journal: z.string().nullable() });
+const synced = z.object({ journal: z.string(), at: z.number() });
 const use = z.object({ step: z.number(), at: z.number(), end: z.number() });
 const slip = z.object({ part: z.enum(["title", "item", "step", "note"]), place: z.number(), at: z.number(), end: z.number(), fix: z.string() });
 const checks = z.record(z.string(), z.object({ by: z.literal("claude"), at: z.number(), uses: z.array(z.array(use)), unlisted: z.array(use.extend({ name: z.string() })), slips: z.array(slip) }));
@@ -31,6 +35,7 @@ export class Shelves {
   #home: string;
   #dayone: DayOne;
   #claude: Claude;
+  #snapshots: Snapshots;
   #checks: Promise<Record<string, Check>> | null = null;
   // Writes run one after another, each with everything known by then.
   #writes: Promise<void> = Promise.resolve();
@@ -42,31 +47,99 @@ export class Shelves {
     this.#home = home;
     this.#dayone = dayone;
     this.#claude = claude;
+    this.#snapshots = new Snapshots(home);
   }
 
   // Read afresh from Day One's copy on this PC each time, so nothing here goes
-  // stale.
-  async shelf(): Promise<Shelf> {
-    const { journal, choices } = await this.#journal();
-    if (!journal) return { journal, choices, recipes: [] };
-    const [known, fine] = [await this.#known(), (await this.#fine()) ?? {}];
-    const recipes = (await this.#dayone.entries(journal.id)).map(recipeOf);
-    return { journal, choices, recipes: recipes.map((recipe): Shelved => ({ ...recipe, check: checkable(recipe) ? (known[keyOf(recipe)] ?? byName(recipe)) : null, fine: fine[recipe.id] ?? [] })) };
+  // stale. What changed since the last snapshot goes into a new one.
+  async shelf(news: string[] = []): Promise<Shelf> {
+    const chosen = await this.settings();
+    const { journal, choices } = await this.#journal(chosen);
+    if (!journal) return { settings: chosen, sync: { at: null, waiting: [], refused: [], known: false }, news, journal, choices, recipes: [] };
+    const entries = await this.#dayone.entries(journal.id);
+    // The recipes still show when a snapshot cannot be written.
+    await this.#snapshots.take(entries, { by: "app" }).catch((error: unknown) => console.error("snapshot", error));
+    const [sync, known, fine] = [await this.#sync(journal.id), await this.#known(), (await this.#fine()) ?? {}];
+    const recipes = entries.map((entry) => recipeOf(entry, chosen.extras));
+    return {
+      settings: chosen,
+      sync,
+      news,
+      journal,
+      choices,
+      recipes: recipes.map((recipe): Shelved => ({ ...recipe, check: checkable(recipe) ? (known[keyOf(recipe)] ?? byName(recipe)) : null, fine: fine[recipe.id] ?? [] })),
+    };
   }
 
   async sync(): Promise<Shelf> {
-    await this.#dayone.sync();
-    return this.shelf();
+    const { journal } = await this.#journal(await this.settings());
+    if (!journal) throw new ShelfError("Choose the recipes journal first.");
+    // Reading first keeps a snapshot of how things were.
+    const before = await this.#entriesNow(journal.id);
+    await this.#dayone.sync(journal.id);
+    await this.#save("synced.json", { journal: journal.id, at: Date.now() });
+    const was = new Map(before.map((entry) => [entry.id, recipeOf(entry)]));
+    const news = (await this.#dayone.entries(journal.id)).filter((entry) => diffRecipes(was.get(entry.id), recipeOf(entry))).map(({ id }) => id);
+    return this.shelf(news);
   }
 
-  async choose(id: string): Promise<Shelf> {
-    if (!(await this.#dayone.journals()).some((journal) => journal.id === id)) throw new ShelfError("Day One no longer has that journal.");
-    await this.#save("settings.json", { journal: id });
-    return this.shelf();
+  async #entriesNow(journal: string): Promise<RawEntry[]> {
+    const entries = await this.#dayone.entries(journal);
+    await this.#snapshots.take(entries, { by: "app" });
+    return entries;
+  }
+
+  async #sync(journal: string): Promise<Sync> {
+    const last = synced.safeParse(await this.#load("synced.json")).data;
+    const at = last?.journal === journal ? last.at : null;
+    try {
+      return { at, ...(await this.#dayone.queued(journal)), known: true };
+    } catch {
+      return { at, waiting: [], refused: [], known: false };
+    }
+  }
+
+  async settings(): Promise<Settings> {
+    return settings.parse((await this.#load("settings.json")) ?? {});
+  }
+
+  // One after another, since each reads the file it then writes.
+  set(change: SettingsChange): Promise<Settings> {
+    const changed = this.#marks.then(async () => {
+      if (change.journal && !(await this.#dayone.journals()).some(({ id }) => id === change.journal)) throw new ShelfError("Day One no longer has that journal.");
+      const next = { ...(await this.settings()), ...change };
+      await this.#save("settings.json", next);
+      return next;
+    });
+    this.#marks = changed.catch(() => undefined);
+    return changed;
+  }
+
+  journals(): Promise<Journal[]> {
+    return this.#dayone.journals();
+  }
+
+  snapshots(): Promise<Snapshot[]> {
+    return this.#snapshots.list();
+  }
+
+  async snap(name: string | null): Promise<Snapshot[]> {
+    const { journal } = await this.#journal(await this.settings());
+    if (!journal) throw new ShelfError("Choose the recipes journal first.");
+    await this.#snapshots.take(await this.#dayone.entries(journal.id), { by: "hand", name });
+    return this.#snapshots.list();
+  }
+
+  // From one snapshot to another, or to how things are now.
+  async compare(from: string, to: string | null): Promise<RecipeDiff[]> {
+    const { journal } = await this.#journal(await this.settings());
+    const [before, after] = await Promise.all([this.#snapshots.entries(from), to ? this.#snapshots.entries(to) : journal ? this.#dayone.entries(journal.id) : []]);
+    const [was, is] = [before, after].map((entries) => new Map(entries.map((entry) => [entry.id, recipeOf(entry)]))) as [Map<string, Recipe>, Map<string, Recipe>];
+    return [...new Set([...is.keys(), ...was.keys()])].flatMap((id) => diffRecipes(was.get(id), is.get(id)) ?? []);
   }
 
   async check(id: string): Promise<Check> {
-    const { journal } = await this.#journal();
+    const { journal } = await this.#journal(await this.settings());
     const entry = journal && (await this.#dayone.entries(journal.id)).find((each) => each.id === id);
     if (!entry) throw new ShelfError("That recipe is no longer in Day One.");
     const recipe = recipeOf(entry);
@@ -77,14 +150,14 @@ export class Shelves {
     return running;
   }
 
-  // Marks a finding as fine, or with no key goes back to showing them all. One
-  // after another, since each reads the file it then writes.
-  mark(id: string, key: string | null): Promise<string[]> {
+  // The findings of a recipe that are fine as they are. One after another,
+  // since each reads the file it then writes.
+  mark(id: string, keys: string[]): Promise<string[]> {
     const marked = this.#marks.then(async () => {
       const all = await this.#fine();
       if (!all) throw new ShelfError(`${join(this.#home, "fine.json")} cannot be read, so nothing was marked. Repair or delete that file.`);
-      const { [id]: before = [], ...others } = all;
-      const after = key === null ? [] : [...new Set([...before, key])];
+      const { [id]: _, ...others } = all;
+      const after = [...new Set(keys)];
       await this.#save("fine.json", after.length > 0 ? { ...others, [id]: after } : others);
       return after;
     });
@@ -110,9 +183,8 @@ export class Shelves {
 
   // The one chosen before, or the one called Recipes. Anything else is asked,
   // and no other journal is read.
-  async #journal(): Promise<{ journal: Journal | null; choices: Journal[] }> {
+  async #journal({ journal: chosen }: Settings): Promise<{ journal: Journal | null; choices: Journal[] }> {
     const all = await this.#dayone.journals();
-    const chosen = settings.safeParse(await this.#load("settings.json")).data?.journal;
     const called = all.filter(({ name }) => name.toLowerCase() === JOURNAL);
     const journal = all.find(({ id }) => id === chosen) ?? (called.length === 1 ? called[0]! : null);
     return { journal, choices: journal ? [] : all };
@@ -157,7 +229,7 @@ const checkable = (recipe: Recipe) => itemsOf(recipe).length > 0 && recipe.steps
 export const byName = (recipe: Recipe): Check => ({ by: "name", at: null, uses: findByName(recipe).map((uses) => uses.map(({ step, at, end }) => ({ step, at, end }))), unlisted: [], slips: [] });
 
 // Filed under the words Claude read, so an edited recipe is asked about again
-// and a new photo or tag is not.
+// and a new photo, tag or list of extras is not.
 function keyOf(recipe: Recipe): string {
-  return createHash("sha256").update(JSON.stringify([VERSION, recipe.title, recipe.groups, recipe.steps.map(textOf), recipe.notes.map(textOf)])).digest("hex").slice(0, 32);
+  return createHash("sha256").update(JSON.stringify([VERSION, recipe.title, recipe.groups.map(({ name, items }) => ({ name, items })), recipe.steps.map(textOf), recipe.notes.map(textOf)])).digest("hex").slice(0, 32);
 }

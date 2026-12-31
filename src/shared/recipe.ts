@@ -5,7 +5,8 @@
 export type Run = { text: string; bold?: true; italic?: true };
 export type Line = Run[];
 // Ingredients under a line of their own, such as "Oat Crumble Topping:".
-export type Group = { name: string | null; items: string[] };
+// `extra` when they are only ideas, and need not be used.
+export type Group = { name: string | null; items: string[]; extra?: true };
 
 export type Part = "title" | "ingredients" | "directions" | "photo";
 // Where a recipe stands on the shelf. Notes are optional, so a recipe without
@@ -35,6 +36,10 @@ export const textOf = (line: Line): string => line.map((run) => run.text).join("
 
 // Every ingredient in order. A check names one by its place in this list.
 export const itemsOf = (recipe: Pick<Recipe, "groups">): string[] => recipe.groups.flatMap((group) => group.items);
+
+// Whether an ingredient need not be used: it is in a group of extras, or says
+// it is optional.
+export const isExtra = (recipe: Pick<Recipe, "groups">): boolean[] => recipe.groups.flatMap(({ extra, items }) => items.map((item) => extra === true || /\boptional\b/i.test(item)));
 
 export function standingOf(missing: readonly Part[]): Standing {
   if (missing.includes("ingredients") && missing.includes("directions")) return "empty";
