@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { Check, Journal, Shelf, Shelved, Snapshot, Sync } from "../shared/check.ts";
+import type { Check, Journal, Shelf, Shelved, Snapshot, Sync, Tagged } from "../shared/check.ts";
 import { diffRecipes, type RecipeDiff } from "../shared/diff.ts";
 import { bodyOf, DRAFT_ID, recipeOfDraft, type Draft, type Fields } from "../shared/draft.ts";
 import { byName } from "../shared/match.ts";
@@ -42,6 +42,7 @@ export class Shelves {
   #snapshots: Snapshots;
   #drafts: Drafts;
   #scribe: Scribe;
+  #tagging: Promise<unknown> = Promise.resolve();
   #sending = new Map<string, Promise<unknown>>();
   #checks: Promise<Record<string, Check>> | null = null;
   // Writes run one after another, each with everything known by then.
@@ -174,6 +175,21 @@ export class Shelves {
     });
     this.#marks = marked.catch(() => undefined);
     return marked;
+  }
+
+  // The tags of a recipe in Day One, all of them. One after another, since each
+  // starts from what the last one left.
+  tag(id: string, tags: string[]): Promise<Tagged> {
+    const tagged = this.#tagging.then(async () => {
+      const { journal } = await this.#journal(await this.settings());
+      const entry = journal && (await this.#dayone.entries(journal.id)).find((each) => each.id === id);
+      if (!entry) throw new ShelfError("That recipe is no longer in Day One.");
+      const [add, remove] = [tags.filter((tag) => !entry.tags.includes(tag)), entry.tags.filter((tag) => !tags.includes(tag))];
+      if (add.length + remove.length > 0) await this.#dayone.tag(journal.id, id, add, remove);
+      return { tags: [...entry.tags.filter((tag) => tags.includes(tag)), ...add], sync: await this.#sync(journal.id) };
+    });
+    this.#tagging = tagged.catch(() => undefined);
+    return tagged;
   }
 
   putDraft(draft: Draft): Promise<Draft> {

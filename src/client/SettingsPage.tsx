@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Journal, Shelf } from "../shared/check.ts";
 import type { SettingsChange } from "../shared/settings.ts";
+import { nameOfTag, tagFrom } from "../shared/tags.ts";
 import { api, problemOf } from "./api.ts";
 
 export type OnSettings = (change: SettingsChange, label?: string) => Promise<void>;
@@ -9,7 +10,6 @@ export function SettingsPage({ shelf, onSettings }: { shelf: Shelf; onSettings: 
   const { settings, journal } = shelf;
   const [journals, setJournals] = useState<Journal[]>(journal ? [journal] : []);
   const [problem, setProblem] = useState<string | null>(null);
-  const written = settings.extras.join(", ");
 
   useEffect(() => {
     let here = true;
@@ -19,10 +19,6 @@ export function SettingsPage({ shelf, onSettings }: { shelf: Shelf; onSettings: 
   const set: OnSettings = async (change, label) => {
     setProblem(null);
     await onSettings(change, label).catch((error: unknown) => setProblem(problemOf(error).error));
-  };
-  const setExtras = (text: string) => {
-    const extras = text.split(",").map((name) => name.trim()).filter(Boolean);
-    if (extras.join() !== settings.extras.join()) void set({ extras }, "extras groups");
   };
 
   return (
@@ -46,20 +42,21 @@ export function SettingsPage({ shelf, onSettings }: { shelf: Shelf; onSettings: 
       </div>
       <div>
         <label htmlFor="extras">Groups of extras</label>
-        <input
-          key={written}
-          id="extras"
-          type="text"
-          defaultValue={written}
-          autoComplete="off"
-          onBlur={(event) => setExtras(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && setExtras(event.currentTarget.value)}
-        />
+        <ListInput id="extras" list={settings.extras} onList={(extras) => void set({ extras }, "extras groups")} />
         <p>Never counted as forgotten.</p>
       </div>
       <div>
         <label htmlFor="hide">Fold extras away</label>
         <input id="hide" type="checkbox" checked={settings.hideExtras} onChange={(event) => void set({ hideExtras: event.target.checked }, "fold extras away")} />
+      </div>
+      <div>
+        <label htmlFor="sources">Where recipes are from</label>
+        <ListInput id="sources" list={settings.sources.map(nameOfTag)} onList={(names) => void set({ sources: tagsOf(names) }, "source tags")} />
+        <p>Tags. A recipe gets one of them.</p>
+      </div>
+      <div>
+        <label htmlFor="always">On every new recipe</label>
+        <ListInput id="always" list={settings.always.map(nameOfTag)} onList={(names) => void set({ always: tagsOf(names) }, "tags on new recipes")} />
       </div>
       {problem && (
         <p className="pencil" role="alert">
@@ -68,4 +65,16 @@ export function SettingsPage({ shelf, onSettings }: { shelf: Shelf; onSettings: 
       )}
     </article>
   );
+}
+
+const tagsOf = (names: readonly string[]) => [...new Set(names.flatMap((name) => tagFrom(name, []) ?? []))];
+
+// A list typed with commas, taken once the typing is over.
+function ListInput({ id, list, onList }: { id: string; list: readonly string[]; onList: (list: string[]) => void }) {
+  const take = (text: string) => {
+    const typed = text.split(",").map((name) => name.trim()).filter(Boolean);
+    if (typed.join() !== list.join()) onList(typed);
+  };
+  const written = list.join(", ");
+  return <input key={written} id={id} type="text" defaultValue={written} autoComplete="off" spellCheck={false} onBlur={(event) => take(event.target.value)} onKeyDown={(event) => event.key === "Enter" && take(event.currentTarget.value)} />;
 }

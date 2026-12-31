@@ -9,8 +9,9 @@ import { SAMPLES } from "./sample-recipes.ts";
 // waits to be sent; and `brings`, new words for entries that the next sync
 // brings in, which then move to `edits`. `written` holds new
 // entries, and `refuses` the ids of what a sync turns down.
+// `tags` holds the tags of entries whose tags were changed.
 
-type Pretend = { signedOut?: boolean; offline?: boolean; busy?: number; journals?: { id: string; name: string }[]; queue?: { id: string; status: string }[]; brings?: Record<string, string>; edits?: Record<string, string>; written?: Written[]; refuses?: string[] };
+type Pretend = { signedOut?: boolean; offline?: boolean; busy?: number; journals?: { id: string; name: string }[]; queue?: { id: string; status: string }[]; brings?: Record<string, string>; edits?: Record<string, string>; written?: Written[]; refuses?: string[]; tags?: Record<string, string[]> };
 type Written = { id: string; date: string; tags: string[]; photos: number; body: string };
 const pretend = read();
 const args = process.argv.slice(2);
@@ -29,7 +30,7 @@ switch (args.slice(0, 2).join(" ")) {
     const from = Number(flag("--cursor") ?? 0);
     const all = [...(pretend.written ?? []), ...SAMPLES];
     const more = from + 4 < all.length;
-    const items = all.slice(from, from + 4).map(({ id, date, tags, photos, body }) => ({ id, date: Date.parse(date), timeZone: "America/New_York", tags, moments: Array.from({ length: photos }, (_, i) => ({ id: `${id}-${i}`, type: "image" })), body: pretend.edits?.[id] ?? body, richTextJSON: null }));
+    const items = all.slice(from, from + 4).map(({ id, date, tags, photos, body }) => ({ id, date: Date.parse(date), timeZone: "America/New_York", tags: pretend.tags?.[id] ?? tags, moments: Array.from({ length: photos }, (_, i) => ({ id: `${id}-${i}`, type: "image" })), body: pretend.edits?.[id] ?? body, richTextJSON: null }));
     say({ ok: true, count: items.length, has_more: more, next_cursor: more ? String(from + 4) : null, items });
     break;
   }
@@ -54,6 +55,18 @@ switch (args.slice(0, 2).join(" ")) {
     const outbox = `entry:recipes:${id}`;
     keep({ ...pretend, written: [entry, ...(pretend.written ?? []).filter((each) => each.id !== id)], queue: [...(pretend.queue ?? []), { id: outbox, status: "pending" }] });
     say({ ok: true, journal_id: journal, entry_id: id, queued: true, outbox_id: outbox, synced: false });
+    break;
+  }
+  case "entry tag": {
+    const [id, all] = [flag("--entry-id")!, [...(pretend.written ?? []), ...SAMPLES]];
+    const entry = all.find((each) => each.id === id);
+    if (!entry || flag("--journal-id") !== "recipes" || !process.env.DAYONE_CONFIG_DIR) stop("nothing may be written there");
+    const named = (name: string) => args.flatMap((arg) => (arg.startsWith(`${name}=`) ? [arg.slice(name.length + 1)] : []));
+    const before = pretend.tags?.[id] ?? entry.tags;
+    const tags = [...before, ...named("--add").filter((tag) => !before.includes(tag))].filter((tag) => !named("--remove").includes(tag));
+    const outbox = `entry:recipes:${id}`;
+    keep({ ...pretend, tags: { ...pretend.tags, [id]: tags }, queue: [...(pretend.queue ?? []).filter((item) => item.id !== outbox), { id: outbox, status: "pending" }] });
+    say({ ok: true, journal_id: "recipes", entry_id: id, tags, queued: true, outbox_id: outbox, synced: false });
     break;
   }
   case "outbox retry": {

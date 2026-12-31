@@ -37,7 +37,7 @@ npm run icon     # redraw desktop/icon.png and the favicon
 | `src/server/shelf.ts` | Joins them. Keeps `settings.json`, `synced.json` (when the two last matched), `checks.json` (what Claude found) and `fine.json` (findings Jacob marked as fine) in the home folder |
 | `src/server/snapshots.ts` | Copies of the whole journal in `snapshots/`, each entry stored once by its hash. The app takes one whenever a read finds a change |
 | `src/server/app.ts`, `serve.ts`, `main.ts` | Routes and who may ask, starting it, and running it without the window |
-| `src/client/` | `Contents.tsx` is the cover with the index, `Page.tsx` the recipe, `Snapshots.tsx` and `SettingsPage.tsx` the notebook's own pages, `SyncMark.tsx` the line to Day One, `undo.ts` the steps back, `rounds.ts` checking many recipes in one go, `DraftPage.tsx` and `Lines.tsx` the page to write on, `typing.ts` saving as he types |
+| `src/client/` | `Contents.tsx` is the cover with the index, `Page.tsx` the recipe, `Snapshots.tsx` and `SettingsPage.tsx` the notebook's own pages, `SyncMark.tsx` the line to Day One, `undo.ts` the steps back, `rounds.ts` checking many recipes in one go, `DraftPage.tsx` and `Lines.tsx` the page to write on, `typing.ts` saving as he types, `Sources.tsx` going through the recipes with no source tag |
 | `src/desktop/main.ts` | The Electron window, with the server in the same process. `place.ts` remembers where it was, in `window.json` |
 | `src/server/fake-dayone.ts`, `fake-claude.ts`, `sample-recipes.ts` | Stand-ins for the tests and the demo |
 
@@ -59,7 +59,7 @@ The home folder is `%APPDATA%\FieldRecipes` for the app and `.field-recipes/` fo
 | Claude runs on the PC's own sign-in. Never pass it `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and never trust `claude auth status` | A token goes before the sign-in, so a broken one fails every call while that command still says all is well. An API key would be billed |
 | Read only the journal that holds the recipes | The others are a private diary |
 | A new entry gets the id its draft was given, and `send` looks for that id before it writes | Pressing twice or stopping halfway must still make one entry |
-| Drafts are the only thing the app writes to the journal. `of` marks one that finishes an existing entry, and `send` refuses it | Editing waits for a fixed `@dayone/cli`, as below |
+| New entries and tags are the only things the app writes to the journal. `of` marks one that finishes an existing entry, and `send` refuses it | Editing waits for a fixed `@dayone/cli`, as below |
 | Claude may not bring in a number he did not write. `isSmall` compares them as values, and a changed line with a new one is dropped | A plausible amount in a recipe is the worst kind of mistake |
 | Never sync, write or edit against Jacob's account from a session or a test. Listing the recipes journal is fine when he has asked for work that needs it. The app syncs as it opens, so `npm run dev`, `npm start` and `npm run desktop` are his to run; use the stand-ins. He has a journal called Field Recipes Test for trying real writes, and only when he has said so | The journal is real, and a sync sends whatever its outbox holds |
 | Before the app edits the words of an existing entry, check that `@dayone/cli` is newer than 0.23.1 and test on a throwaway journal | In 0.23.1 an entry with a photo keeps showing its old text when edited (DayOne-Cli issue 38, fixed after that release). Tags are safe: `entry tag` leaves the words alone, and changing them twice was tried on a real journal |

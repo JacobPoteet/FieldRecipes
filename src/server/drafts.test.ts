@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import type { Check, Problem, Shelf } from "../shared/check.ts";
+import type { Check, Problem, Shelf, Tagged } from "../shared/check.ts";
 import { newDraft, type Draft, type Fields } from "../shared/draft.ts";
 import type { Tidied } from "../shared/tidy.ts";
 import { createApp } from "./app.ts";
@@ -136,6 +136,24 @@ describe("sending", () => {
     await post("/api/drafts", toast({ of: "tomato-soup" }));
     expect((await said<Problem>(post("/api/drafts/send", { id: ID }))).error).toMatch(/cannot change/);
     expect(written()).toEqual([]);
+  });
+});
+
+describe("tags", () => {
+  test("change on an entry without touching its words, and wait for a sync", async () => {
+    const one = app();
+    const [first, second] = await Promise.all([post("/api/tags", { id: "oat-bars", tags: ["#Recipe", "#MomsRecipe"] }, one), post("/api/tags", { id: "oat-bars", tags: ["#MomsRecipe", "#Recipe", "#Fall"] }, one)]);
+    expect(await said<Tagged>(first!)).toMatchObject({ tags: ["#Recipe", "#MomsRecipe"], sync: { waiting: ["oat-bars"] } });
+    expect((await said<Tagged>(second!)).tags).toEqual(["#Recipe", "#MomsRecipe", "#Fall"]);
+    expect(asked.filter((args) => args[1] === "tag").map((args) => args.slice(6))).toEqual([["--add=#MomsRecipe", "--remove=#Baking"], ["--add=#Fall"]]);
+    expect((await shelf()).recipes.find(({ id }) => id === "oat-bars")!.tags).toEqual(["#Recipe", "#MomsRecipe", "#Fall"]);
+    expect(written()).toEqual([]);
+  });
+
+  test("that are the same already ask nothing of Day One", async () => {
+    await post("/api/tags", { id: "tomato-soup", tags: ["#Recipe"] });
+    expect(asked.some((args) => args[1] === "tag")).toBe(false);
+    expect((await post("/api/tags", { id: "gone", tags: [] })).status).toBe(409);
   });
 });
 
