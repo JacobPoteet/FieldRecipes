@@ -130,10 +130,8 @@ export class Shelves {
     return this.#snapshots.list();
   }
 
-  // From one snapshot to another, or to how things are now.
-  async compare(from: string, to: string | null): Promise<RecipeDiff[]> {
-    const { journal } = await this.#journal(await this.settings());
-    const [before, after] = await Promise.all([this.#snapshots.entries(from), to ? this.#snapshots.entries(to) : journal ? this.#dayone.entries(journal.id) : []]);
+  async compare(from: string, to: string): Promise<RecipeDiff[]> {
+    const [before, after] = await Promise.all([this.#snapshots.entries(from), this.#snapshots.entries(to)]);
     const [was, is] = [before, after].map((entries) => new Map(entries.map((entry) => [entry.id, recipeOf(entry)]))) as [Map<string, Recipe>, Map<string, Recipe>];
     return [...new Set([...is.keys(), ...was.keys()])].flatMap((id) => diffRecipes(was.get(id), is.get(id)) ?? []);
   }

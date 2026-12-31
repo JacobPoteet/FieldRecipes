@@ -1,4 +1,6 @@
-import type { Check, Problem, Shelf } from "../shared/check.ts";
+import type { Check, Journal, Problem, Shelf, Snapshot } from "../shared/check.ts";
+import type { RecipeDiff } from "../shared/diff.ts";
+import type { Settings, SettingsChange } from "../shared/settings.ts";
 
 // What the server said went wrong.
 export class ApiError extends Error {
@@ -25,10 +27,14 @@ async function ask<T>(path: string, body?: object): Promise<T> {
 export const api = {
   shelf: () => ask<Shelf>("/api/shelf"),
   sync: () => ask<Shelf>("/api/sync", {}),
-  choose: (id: string) => ask<Shelf>("/api/journal", { id }),
+  set: (change: SettingsChange) => ask<Settings>("/api/settings", change),
+  journals: () => ask<Journal[]>("/api/journals"),
+  snapshots: () => ask<Snapshot[]>("/api/snapshots"),
+  snap: (name: string) => ask<Snapshot[]>("/api/snapshots", { name }),
+  compare: (from: string, to: string) => ask<RecipeDiff[]>("/api/snapshots/compare", { from, to }),
   check: (id: string) => ask<Check>("/api/check", { id }),
-  // With no key, every finding shows again.
-  fine: (id: string, key: string | null) => ask<string[]>("/api/fine", { id, key }),
+  // Every finding of the recipe that is fine as it is.
+  fine: (id: string, keys: string[]) => ask<string[]>("/api/fine", { id, keys }),
   signIn: () => ask<object>("/api/claude/sign-in", {}),
 };
 

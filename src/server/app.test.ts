@@ -113,7 +113,7 @@ describe("settings", () => {
     writeFileSync(join(home, "settings.json"), '{"journal":"recipes","sort":"sideways","reversed":true}');
     const one = app();
     const [first] = await Promise.all([post("/api/settings", { extras: ["Core"] }, one), post("/api/settings", { sort: "name" }, one)]);
-    expect(await first!.json()).toEqual({ journal: "recipes", sort: "status", reversed: true, syncOnOpen: true, extras: ["Core"] });
+    expect(await first!.json()).toEqual({ journal: "recipes", sort: "status", reversed: true, autoSync: true, hideExtras: false, extras: ["Core"] });
     expect(JSON.parse(readFileSync(join(home, "settings.json"), "utf8"))).toMatchObject({ sort: "name", extras: ["Core"] });
     expect((await post("/api/settings", { sort: "sideways" })).status).toBe(400);
   });
@@ -141,14 +141,13 @@ describe("snapshots", () => {
     expect(now).toMatchObject({ by: "app", changed: 1 });
     const changes = (await (await post("/api/snapshots/compare", { from: before!.id, to: now!.id })).json()) as RecipeDiff[];
     expect(changes).toEqual([{ id: "untitled", title: "Toast", change: "changed", parts: [{ part: "Title", pieces: [{ kind: "added", text: "Toast" }] }, { part: "Directions", pieces: [{ kind: "added", text: "Toast the bread." }] }] }]);
-    expect(await (await post("/api/snapshots/compare", { from: before!.id, to: null })).json()).toEqual(changes);
-    expect(await (await post("/api/snapshots/compare", { from: now!.id, to: null })).json()).toEqual([]);
+    expect(await (await post("/api/snapshots/compare", { from: now!.id, to: now!.id })).json()).toEqual([]);
   });
 
   test("one taken by hand is kept even when nothing changed", async () => {
     await get("/api/shelf");
     expect(await (await post("/api/snapshots", { name: " Before the holidays " })).json()).toMatchObject([{ by: "hand", name: "Before the holidays", changed: 0 }, { by: "app" }]);
-    expect((await post("/api/snapshots/compare", { from: "../settings", to: null })).status).toBe(400);
+    expect((await post("/api/snapshots/compare", { from: "../settings", to: "../settings" })).status).toBe(400);
   });
 });
 

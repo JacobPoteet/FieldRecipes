@@ -13,7 +13,7 @@ const one = z.strictObject({ id: z.string().min(1).max(200) });
 const mark = one.extend({ keys: z.array(z.string().min(1).max(2000)).max(500) });
 const snap = z.strictObject({ name: z.string().trim().max(80).nullable() });
 const snapshot = z.string().regex(/^\d{15}-[0-9a-f]{4}$/);
-const compare = z.strictObject({ from: snapshot, to: snapshot.nullable() });
+const compare = z.strictObject({ from: snapshot, to: snapshot });
 
 // `client` is the built page's folder, or null in dev, where Vite serves it.
 export function createApp(shelves: Shelves, client: string | null): Hono {
