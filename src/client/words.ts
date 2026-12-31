@@ -1,5 +1,4 @@
 import type { Shelved, Spot, Sync } from "../shared/check.ts";
-import type { DiffPiece } from "../shared/diff.ts";
 import type { Line, Part, Recipe, Run, Standing } from "../shared/recipe.ts";
 import type { Sort } from "../shared/settings.ts";
 
@@ -131,22 +130,4 @@ export function matchOf({ at, waiting, refused, known }: Sync, now: number): Mat
 export function whenOf(at: number, now: number): string {
   const then = new Date(at);
   return then.toDateString() === new Date(now).toDateString() ? then.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : then.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-// A part's changes line by line: the lines that changed, and null for each
-// stretch that did not.
-export function changedLines(pieces: readonly DiffPiece[]): (DiffPiece[] | null)[] {
-  const lines: DiffPiece[][] = [[]];
-  for (const { kind, text } of pieces) {
-    text.split("\n").forEach((part, i) => {
-      if (i > 0) lines.push([]);
-      if (part) lines.at(-1)!.push({ kind, text: part });
-    });
-  }
-  const shown: (DiffPiece[] | null)[] = [];
-  for (const line of lines.filter((line) => line.length > 0)) {
-    if (line.some(({ kind }) => kind !== "same")) shown.push(line);
-    else if (shown.at(-1) !== null) shown.push(null);
-  }
-  return shown;
 }

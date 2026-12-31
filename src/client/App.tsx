@@ -1,24 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { Problem, Shelf } from "../shared/check.ts";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Problem, Shelf, Shelved } from "../shared/check.ts";
+import type { SettingsChange } from "../shared/settings.ts";
 import { api, problemOf } from "./api.ts";
 import { Contents } from "./Contents.tsx";
-import { Page, type Change } from "./Page.tsx";
+import { Page } from "./Page.tsx";
 import { goRound, uncheckedIn, type Round } from "./rounds.ts";
+import { SettingsPage } from "./SettingsPage.tsx";
+import { Snapshots } from "./Snapshots.tsx";
+import { History, type Steps } from "./undo.ts";
+import { nameOf, sectionsOf } from "./words.ts";
 
+// A recipe's id, or one of the notebook's own pages: "/snapshots", "/settings".
 const fromHash = () => decodeURIComponent(location.hash.slice(1)) || null;
 
 // Coming back to the window sooner than this reads nothing again.
 const FRESH_MS = 15_000;
+// And sooner than this does not sync again.
+const SYNC_MS = 10 * 60_000;
 
 export function App() {
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState<"loading" | "syncing" | null>("loading");
-  const [synced, setSynced] = useState<number | null>(null);
+  const [unsynced, setUnsynced] = useState<Problem | null>(null);
+  // Recipes a sync changed that he has not turned to since.
+  const [news, setNews] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(fromHash);
   const [round, setRound] = useState<Round | null>(null);
   const [halted, setHalted] = useState<Problem | null>(null);
   const [going, setGoing] = useState(false);
+  const [steps, setSteps] = useState<Steps>({ undo: null, redo: null });
+  const taken = useMemo(() => new History(setSteps), []);
   const stop = useRef(false);
   const page = useRef<HTMLElement>(null);
   // When the shelf was last asked for, and how often something on it changed
@@ -26,43 +38,52 @@ export function App() {
   const asked = useRef(0);
   const changes = useRef(0);
 
-  const took = useCallback((shelf: Shelf) => {
-    setShelf(shelf);
-    setProblem(null);
-    setBusy(null);
-  }, []);
   const failed = useCallback((error: unknown) => {
     setProblem(problemOf(error));
     setBusy(null);
   }, []);
-  const read = useCallback(async (ask: () => Promise<Shelf> = api.shelf): Promise<void> => {
+  const read = useCallback(async (ask: () => Promise<Shelf> = api.shelf): Promise<Shelf> => {
     asked.current = Date.now();
     let before = changes.current;
     let shelf = await ask();
+    const { news } = shelf;
     while (changes.current !== before) {
       before = changes.current;
       shelf = await api.shelf();
     }
-    took(shelf);
-  }, [took]);
-
-  const load = (ask?: () => Promise<Shelf>) => {
-    setBusy("loading");
-    read(ask).catch(failed);
-  };
-  const sync = () => {
+    setShelf(shelf);
+    setProblem(null);
+    setBusy(null);
+    return { ...shelf, news };
+  }, []);
+  // The recipes stay on the page when Day One cannot be reached.
+  const sync = useCallback(async () => {
     setBusy("syncing");
-    read(api.sync).then(() => setSynced(Date.now()), failed);
+    try {
+      const { news } = await read(api.sync);
+      setUnsynced(null);
+      setNews((before) => new Set([...before, ...news]));
+    } catch (error) {
+      setUnsynced(problemOf(error));
+      setBusy(null);
+    }
+  }, [read]);
+
+  const load = () => {
+    setBusy("loading");
+    read().catch(failed);
   };
 
   // `busy` starts out as loading, for this.
-  useEffect(() => void read().catch(failed), [read, failed]);
+  useEffect(() => void read().then((shelf) => (shelf.journal && shelf.settings.autoSync ? sync() : undefined), failed), [read, sync, failed]);
   useEffect(() => {
     const follow = () => setOpen(fromHash());
     // Something may have changed in Day One meanwhile. A failure here keeps
     // the page as it was; the next press of a button says what is wrong.
     const back = () => {
-      if (busy === null && !going && Date.now() - asked.current > FRESH_MS) read().catch(() => undefined);
+      if (busy !== null || going || Date.now() - asked.current < FRESH_MS) return;
+      if (shelf?.journal && shelf.settings.autoSync && Date.now() - (shelf.sync.at ?? 0) > SYNC_MS) void sync();
+      else read().catch(() => undefined);
     };
     addEventListener("hashchange", follow);
     addEventListener("focus", back);
@@ -70,17 +91,55 @@ export function App() {
       removeEventListener("hashchange", follow);
       removeEventListener("focus", back);
     };
-  }, [busy, going, read]);
+  }, [busy, going, read, sync, shelf]);
 
-  const turnTo = (id: string) => {
-    history.replaceState(null, "", `#${encodeURIComponent(id)}`);
-    setOpen(id);
+  const back = useCallback(() => void taken.undo().catch(failed), [taken, failed]);
+  const forth = useCallback(() => void taken.redo().catch(failed), [taken, failed]);
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      // What someone types has an undo of its own.
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y") || (event.target as Element).closest?.("input:not([type=checkbox]):not([type=radio]), select")) return;
+      event.preventDefault();
+      if (key === "y" || event.shiftKey) forth();
+      else back();
+    };
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  }, [back, forth]);
+
+  const turnTo = (to: string) => {
+    history.replaceState(null, "", `#${encodeURIComponent(to)}`);
+    setOpen(to);
+    setNews((news) => new Set([...news].filter((id) => id !== to)));
     page.current?.scrollTo({ top: 0 });
   };
-  const change = useCallback<Change>((id, change) => {
+  const change = useCallback((id: string, change: Partial<Shelved>) => {
     changes.current++;
     setShelf((shelf) => shelf && { ...shelf, recipes: shelf.recipes.map((each) => (each.id === id ? { ...each, ...change } : each)) });
   }, []);
+
+  const setTo = async (change: SettingsChange) => {
+    const settings = await api.set(change);
+    changes.current++;
+    setShelf((shelf) => shelf && { ...shelf, settings });
+    // The server reads the recipes by these.
+    if (change.extras || change.journal) await read();
+  };
+  // Settings and marks can be taken back. The order of the index is not worth
+  // a step.
+  const onSettings = async (change: SettingsChange, label?: string): Promise<void> => {
+    if (!shelf) return;
+    const now: Record<string, unknown> = { ...shelf.settings, journal: shelf.journal?.id };
+    const before = Object.fromEntries(Object.keys(change).map((key) => [key, now[key]])) as SettingsChange;
+    // No journal at all is nothing to go back to.
+    if (!label || (change.journal && !before.journal)) return setTo(change);
+    await taken.do({ label, redo: () => setTo(change), undo: () => setTo(before) });
+  };
+  const onFine = ({ id, fine }: Shelved, keys: string[], label: string) => {
+    const mark = async (keys: string[]) => change(id, { fine: await api.fine(id, keys) });
+    return taken.do({ label, redo: () => mark(keys), undo: () => mark(fine) });
+  };
 
   const checkAll = async () => {
     stop.current = false;
@@ -93,24 +152,45 @@ export function App() {
     api.signIn().then(() => setHalted(null), (error: unknown) => setHalted(problemOf(error)));
   };
 
-  const recipe = shelf?.recipes.find(({ id }) => id === open) ?? shelf?.recipes[0] ?? null;
+  const own = open?.startsWith("/") ? open : null;
+  const recipe = !shelf || own ? null : (shelf.recipes.find(({ id }) => id === open) ?? sectionsOf(shelf.recipes, shelf.settings.sort, shelf.settings.reversed)[0]?.recipes[0] ?? null);
 
   return (
     <div className="book">
-      <Contents shelf={shelf} open={recipe?.id ?? null} busy={busy} synced={synced} onOpen={turnTo} onSync={sync} checking={{ round, going, halted, onStart: () => void checkAll(), onStop: () => (stop.current = true), onSignIn: signIn }} />
+      <Contents
+        shelf={shelf}
+        open={own ?? recipe?.id ?? null}
+        news={news}
+        syncing={{ busy: busy === "syncing", problem: unsynced, onSync: busy === null && !going ? () => void sync() : null }}
+        undoing={{ steps, onUndo: back, onRedo: forth }}
+        checking={{ round, going, halted, onStart: () => void checkAll(), onStop: () => (stop.current = true), onSignIn: signIn }}
+        onOpen={turnTo}
+        onSort={(change) => void onSettings(change).catch(failed)}
+      />
       <main className="page" ref={page} aria-busy={busy === "loading"}>
         {problem && (
           <div className="problem" role="alert">
             <p>{problem.error}</p>
-            <button type="button" className="press" disabled={busy !== null} onClick={() => load()}>
+            <button type="button" className="press" disabled={busy !== null} onClick={load}>
               Try again
             </button>
           </div>
         )}
-        {shelf && !shelf.journal && <Choose shelf={shelf} onChoose={(id) => load(() => api.choose(id))} />}
-        {shelf?.journal && !recipe && <p className="blank">The {shelf.journal.name} journal has no entries on this PC. Sync with Day One to bring them in.</p>}
-        {recipe && <Page key={recipe.id} recipe={recipe} onChange={change} />}
-        {!shelf && busy && <p className="blank">Reading your recipes from Day One.</p>}
+        {shelf && !shelf.journal && !own && <Choose shelf={shelf} onChoose={(journal) => void onSettings({ journal }).catch(failed)} />}
+        {shelf?.journal && !recipe && !own && <p className="blank">The {shelf.journal.name} journal has no entries on this PC yet.</p>}
+        {recipe && shelf && (
+          <Page
+            key={recipe.id}
+            recipe={recipe}
+            settings={shelf.settings}
+            onCheck={(check) => change(recipe.id, { check })}
+            onFine={(keys, what) => onFine(recipe, keys, `${what} in ${nameOf(recipe)}`)}
+            onSettings={onSettings}
+          />
+        )}
+        {shelf && own === "/settings" && <SettingsPage shelf={shelf} onSettings={onSettings} />}
+        {shelf?.journal && own === "/snapshots" && <Snapshots shelf={shelf} onOpen={turnTo} />}
+        {!shelf && busy && <p className="blank">Reading your recipes.</p>}
       </main>
     </div>
   );
@@ -120,7 +200,7 @@ function Choose({ shelf, onChoose }: { shelf: Shelf; onChoose: (id: string) => v
   return (
     <section className="choose">
       <h1>Which journal holds your recipes?</h1>
-      <p>None is called Recipes. Field Recipes reads only the one you pick.</p>
+      <p>Field Recipes reads only the one you pick.</p>
       <ul>
         {shelf.choices.map(({ id, name }) => (
           <li key={id}>

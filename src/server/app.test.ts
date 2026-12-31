@@ -140,7 +140,7 @@ describe("snapshots", () => {
     const [now, before] = await list();
     expect(now).toMatchObject({ by: "app", changed: 1 });
     const changes = (await (await post("/api/snapshots/compare", { from: before!.id, to: now!.id })).json()) as RecipeDiff[];
-    expect(changes).toEqual([{ id: "untitled", title: "Toast", change: "changed", parts: [{ part: "Title", pieces: [{ kind: "added", text: "Toast" }] }, { part: "Directions", pieces: [{ kind: "added", text: "Toast the bread." }] }] }]);
+    expect(changes).toEqual([{ id: "untitled", title: "Toast", change: "changed", parts: [{ part: "Title", lines: [[{ kind: "added", text: "Toast" }]] }, { part: "Directions", lines: [[{ kind: "added", text: "Toast the bread." }]] }] }]);
     expect(await (await post("/api/snapshots/compare", { from: now!.id, to: now!.id })).json()).toEqual([]);
   });
 

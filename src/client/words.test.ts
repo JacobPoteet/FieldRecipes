@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Shelved } from "../shared/check.ts";
-import { amountIn, changedLines, dayOf, figuresIn, finds, matchOf, missingOf, piecesOf, remarkIn, sectionsOf } from "./words.ts";
+import { amountIn, dayOf, figuresIn, finds, matchOf, missingOf, piecesOf, remarkIn, sectionsOf } from "./words.ts";
 
 test("marks cut a line across its own bold", () => {
   const line = [{ text: "Warm " }, { text: "olive oil", bold: true as const }, { text: "." }];
@@ -78,9 +78,4 @@ test("the index goes by status, date or name, either way round", () => {
 test("it only says the two match when that is known", () => {
   const sync = { at: 0, waiting: [], refused: [], known: true };
   expect([matchOf(sync, 1000), matchOf(sync, 9e6), matchOf({ ...sync, at: null }, 0), matchOf({ ...sync, known: false }, 0), matchOf({ ...sync, waiting: ["a"] }, 0), matchOf({ ...sync, waiting: ["a"], refused: ["b"] }, 0)]).toEqual(["same", "old", "unknown", "unknown", "ahead", "refused"]);
-});
-
-test("a diff shows the lines that changed, and where others were", () => {
-  const lines = changedLines([{ kind: "same", text: "Peas\nCorn\nHalf a " }, { kind: "gone", text: "leek" }, { kind: "added", text: "onion\nRice" }, { kind: "same", text: "\nOil" }]);
-  expect(lines.map((line) => line?.map(({ text }) => text).join("|") ?? "...")).toEqual(["...", "Half a |leek|onion", "Rice", "..."]);
 });

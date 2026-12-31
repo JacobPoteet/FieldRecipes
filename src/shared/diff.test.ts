@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { diffRecipes, diffWords } from "./diff.ts";
+import { diffLines, diffRecipes, diffWords } from "./diff.ts";
 import type { Recipe } from "./recipe.ts";
 
 const said = (before: string, after: string) => diffWords(before, after).map(({ kind, text }) => (kind === "same" ? text : kind === "gone" ? `[-${text}-]` : `{+${text}+}`)).join("");
@@ -25,11 +25,18 @@ test("both sides can be put back together, whatever they are", () => {
   }
 });
 
+test("a line edited is told from one swapped for another", () => {
+  const read = (before: string, after: string) => diffLines(before, after).map((line) => line?.map(({ kind, text }) => (kind === "same" ? text : kind === "gone" ? `-${text}` : `+${text}`)).join("|") ?? "...");
+  expect(read("Peas\nOnion\nChili powder\nSalt", "Peas\n1 1/2 lb beef\n4 beans\nSalt")).toEqual(["...", "-Onion", "-Chili powder", "+1 1/2 lb beef", "+4 beans", "..."]);
+  expect(read("2 cups cold rice", "2 eggs\n3 cups cold rice")).toEqual(["+2 eggs", "-2|+3| cups cold rice"]);
+  expect(read("a\nb\nc", "a\nb\nc")).toEqual(["..."]);
+});
+
 const recipe = (change: Partial<Recipe> = {}): Recipe => ({ id: "x", at: 0, zone: null, title: "Soup", yields: null, intro: [], groups: [{ name: null, items: ["Peas"] }], steps: [[{ text: "Boil" }]], notes: [], photos: 1, tags: [], missing: [], standing: "complete", ...change });
 
 test("only the parts that changed are there", () => {
   expect(diffRecipes(recipe(), recipe())).toBeNull();
-  expect(diffRecipes(recipe(), recipe({ photos: 2, yields: "4" }))).toMatchObject({ change: "changed", parts: [{ part: "Yields" }, { part: "Photos", pieces: [{ kind: "gone", text: "1" }, { kind: "added", text: "2" }] }] });
+  expect(diffRecipes(recipe(), recipe({ photos: 2, yields: "4" }))).toMatchObject({ change: "changed", parts: [{ part: "Yields" }, { part: "Photos", lines: [[{ kind: "gone", text: "1" }, { kind: "added", text: "2" }]] }] });
 });
 
 test("bold is a change, and calling a group extra is not", () => {

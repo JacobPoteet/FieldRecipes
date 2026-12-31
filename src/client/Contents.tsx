@@ -1,19 +1,24 @@
 import { useDeferredValue, useRef, useState, type KeyboardEvent } from "react";
 import { openIn, type Problem, type Shelf, type Shelved } from "../shared/check.ts";
+import { SORTS, type SettingsChange } from "../shared/settings.ts";
+import { Icon } from "./icons.tsx";
 import { uncheckedIn, type Round } from "./rounds.ts";
-import { dayOf, finds, missingOf, nameOf, STANDINGS } from "./words.ts";
+import { SyncMark, type Syncing } from "./SyncMark.tsx";
+import type { Steps } from "./undo.ts";
+import { capital, dayOf, finds, missingOf, nameOf, sectionsOf } from "./words.ts";
 
 type Checking = { round: Round | null; going: boolean; halted: Problem | null; onStart: () => void; onStop: () => void; onSignIn: () => void };
-type Props = { checking: Checking; shelf: Shelf | null; open: string | null; busy: "loading" | "syncing" | null; synced: number | null; onOpen: (id: string) => void; onSync: () => void };
+type Undoing = { steps: Steps; onUndo: () => void; onRedo: () => void };
+type Props = { shelf: Shelf | null; open: string | null; news: ReadonlySet<string>; checking: Checking; syncing: Syncing; undoing: Undoing; onOpen: (to: string) => void; onSort: (change: SettingsChange) => void };
 
-// The inside of the cover: what book this is, and every recipe in it, the
-// ones that need work first.
-export function Contents({ shelf, open, busy, synced, onOpen, onSync, checking }: Props) {
+// The inside of the cover: every recipe in the book, and how the book stands.
+export function Contents({ shelf, open, news, checking, syncing, undoing, onOpen, onSort }: Props) {
   const [wanted, setWanted] = useState("");
   const search = useDeferredValue(wanted.trim());
   const list = useRef<HTMLElement>(null);
   const recipes = shelf?.recipes ?? [];
-  const shown = recipes.filter((recipe) => finds(recipe, search));
+  const { sort, reversed } = shelf?.settings ?? { sort: "status", reversed: false };
+  const sections = sectionsOf(recipes.filter((recipe) => finds(recipe, search)), sort, reversed);
 
   // The arrows go through the list as if it were one.
   const step = (event: KeyboardEvent) => {
@@ -32,10 +37,6 @@ export function Contents({ shelf, open, busy, synced, onOpen, onSync, checking }
         <p className="name">Field Recipes</p>
         <dl className="form">
           <div>
-            <dt>Journal</dt>
-            <dd>{shelf?.journal?.name}</dd>
-          </div>
-          <div>
             <dt>Complete</dt>
             <dd>{shelf?.journal && `${recipes.filter(({ standing }) => standing === "complete").length} of ${recipes.length}`}</dd>
           </div>
@@ -48,57 +49,72 @@ export function Contents({ shelf, open, busy, synced, onOpen, onSync, checking }
             </dd>
           </div>
         </dl>
+        <div className="sort" role="group" aria-label="Sort by">
+          {SORTS.map((each) => (
+            <button key={each} type="button" disabled={!shelf} aria-pressed={each === sort} aria-label={each === sort ? `${capital(each)}, turn round` : capital(each)} onClick={() => onSort(each === sort ? { reversed: !reversed } : { sort: each, reversed: false })}>
+              {capital(each)}
+              {each === sort && <Icon name={reversed ? "up" : "down"} />}
+            </button>
+          ))}
+        </div>
       </header>
 
       <nav ref={list} onKeyDown={step} aria-label="Recipes">
-        {STANDINGS.map(({ standing, label }) => {
-          const here = shown.filter((recipe) => recipe.standing === standing);
-          return here.length === 0 ? null : (
-            <section key={standing}>
+        {sections.map(({ label, recipes }) => (
+          <section key={label}>
+            {label && (
               <h2>
-                {label} <span>{here.length}</span>
+                {label} <span>{recipes.length}</span>
               </h2>
-              <ul>
-                {here.map((recipe) => (
-                  <li key={recipe.id}>
-                    <button type="button" className="entry" aria-current={recipe.id === open ? "page" : undefined} onClick={() => onOpen(recipe.id)}>
-                      <span className="title">{nameOf(recipe)}</span>
-                      <Aside recipe={recipe} />
-                      <span className="date">{dayOf(recipe, "short")}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-        {shelf?.journal && shown.length === 0 && recipes.length > 0 && <p className="none">No recipe has “{search}” in its title, tags or ingredients.</p>}
+            )}
+            <ul>
+              {recipes.map((recipe) => (
+                <li key={recipe.id}>
+                  <button type="button" className="entry" aria-current={recipe.id === open ? "page" : undefined} onClick={() => onOpen(recipe.id)}>
+                    {news.has(recipe.id) && <span className="new" role="img" aria-label="Changed by the last sync" title="Changed by the last sync" />}
+                    <span className="title">{nameOf(recipe)}</span>
+                    <Aside recipe={recipe} waiting={shelf!.sync.waiting.includes(recipe.id)} refused={shelf!.sync.refused.includes(recipe.id)} />
+                    <span className="date">{dayOf(recipe, "short")}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {sections.every(({ recipes }) => recipes.length === 0) && recipes.length > 0 && <p className="none">Nothing has “{search}”.</p>}
       </nav>
 
       <footer>
         {shelf?.journal && <Rounds unchecked={uncheckedIn(recipes).length} {...checking} />}
-        <div>
-          <button type="button" className="press" disabled={busy !== null || !shelf || checking.going} onClick={onSync}>
-            {busy === "syncing" ? "Syncing with Day One" : "Sync with Day One"}
-          </button>
-          {synced && busy !== "syncing" && <p role="status">Synced at {new Date(synced).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</p>}
+        {shelf?.journal && <SyncMark sync={shelf.sync} {...syncing} />}
+        <div className="tools">
+          <Tool icon="undo" label={undoing.steps.undo ? `Undo: ${undoing.steps.undo}` : "Undo"} disabled={!undoing.steps.undo} onClick={undoing.onUndo} />
+          <Tool icon="redo" label={undoing.steps.redo ? `Redo: ${undoing.steps.redo}` : "Redo"} disabled={!undoing.steps.redo} onClick={undoing.onRedo} />
+          <span />
+          <Tool icon="snapshots" label="Snapshots" current={open === "/snapshots"} disabled={!shelf?.journal} onClick={() => onOpen("/snapshots")} />
+          <Tool icon="settings" label="Settings" current={open === "/settings"} disabled={!shelf} onClick={() => onOpen("/settings")} />
         </div>
       </footer>
     </aside>
   );
 }
 
+type ToolProps = { icon: "undo" | "redo" | "snapshots" | "settings"; label: string; current?: boolean; disabled: boolean; onClick: () => void };
+const Tool = ({ icon, label, current, disabled, onClick }: ToolProps) => (
+  <button type="button" className="tool" aria-label={label} title={label} aria-current={current ? "page" : undefined} disabled={disabled} onClick={onClick}>
+    <Icon name={icon} />
+  </button>
+);
+
 // Every recipe Claude has not read, in one go. Gone once it has read them all.
 function Rounds({ unchecked, round, going, halted, onStart, onStop, onSignIn }: Checking & { unchecked: number }) {
   if (going && round) {
     return (
-      <div>
+      <div className="round">
+        <progress max={round.total} value={round.done + round.failed} aria-label="Recipes checked" />
         <button type="button" className="press" onClick={onStop}>
-          Stop checking
+          Stop
         </button>
-        <p role="status">
-          {round.done + round.failed} of {round.total} read
-        </p>
       </div>
     );
   }
@@ -116,17 +132,38 @@ function Rounds({ unchecked, round, going, halted, onStart, onStop, onSignIn }: 
   return (
     <div>
       <button type="button" className="press" onClick={onStart}>
-        Check {unchecked === 1 ? "the last recipe" : `${unchecked} recipes`} with Claude
+        Check {unchecked} with Claude
       </button>
-      {round && round.failed > 0 && <p role="status">{round.failed} could not be read</p>}
+      {round && round.failed > 0 && <p role="status">{round.failed} failed</p>}
     </div>
   );
 }
 
-// Only what the heading above it does not already say, and only what Claude
-// has read: going by names alone is wrong too often to call out from here.
-function Aside({ recipe }: { recipe: Shelved }) {
+// What needs doing, drawn small: a change on its way to Day One, the number to
+// put right, and which parts are written. Only Claude's findings count, since
+// going by names alone is wrong too often to call out from here.
+function Aside({ recipe, waiting, refused }: { recipe: Shelved; waiting: boolean; refused: boolean }) {
   const findings = recipe.check?.by === "claude" ? openIn(recipe).length : 0;
-  if (findings > 0) return <span className="aside pencil">{findings} to fix</span>;
-  return recipe.standing === "partial" ? <span className="aside">needs {missingOf(recipe)}</span> : null;
+  const needs = `Needs ${missingOf(recipe)}`;
+  return (
+    <>
+      {(waiting || refused) && (
+        <span className={refused ? "aside pencil" : "aside"} role="img" aria-label={refused ? "Day One refused this change" : "Not sent to Day One yet"} title={refused ? "Day One refused this change" : "Not sent to Day One yet"}>
+          <Icon name={refused ? "cross" : "up"} />
+        </span>
+      )}
+      {findings > 0 && (
+        <span className="aside count" role="img" aria-label={`${findings} to fix`} title={`${findings} to fix`}>
+          {findings}
+        </span>
+      )}
+      {recipe.missing.length > 0 && (
+        <span className="parts" role="img" aria-label={needs} title={needs}>
+          {(["ingredients", "directions", "photo"] as const).map((part) => (
+            <span key={part} className={recipe.missing.includes(part) ? undefined : "has"} />
+          ))}
+        </span>
+      )}
+    </>
+  );
 }

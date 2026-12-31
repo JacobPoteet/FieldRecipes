@@ -37,7 +37,8 @@ switch (args.slice(0, 2).join(" ")) {
       break;
     }
     const status = pretend.offline ? "error" : "success";
-    if (!pretend.offline) keep({ ...pretend, queue: pretend.queue?.filter((item) => item.status === "failed"), brings: {}, edits: { ...pretend.edits, ...pretend.brings } });
+    // The demo pretends nothing, and leaves no file behind.
+    if (!pretend.offline && (pretend.queue || pretend.brings)) keep({ ...pretend, queue: pretend.queue?.filter((item) => item.status === "failed"), brings: {}, edits: { ...pretend.edits, ...pretend.brings } });
     say({ ok: true, locked: false, fatal_error: null, resources: [{ resource: "journals", status }, { resource: "entries:diary", status }, { resource: "entries:recipes", status }, { resource: "outbox:post", status: "success" }] });
     break;
   }

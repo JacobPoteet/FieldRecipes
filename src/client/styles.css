@@ -33,10 +33,13 @@ body {
   background: var(--desk);
   color: var(--ink);
   font: 17px / var(--square) var(--written);
+  /* The figures this face was drawn with rise and fall, and a 1 looks like an I. */
+  font-variant-numeric: lining-nums;
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -62,6 +65,17 @@ ol {
 
 .pencil {
   color: var(--pencil);
+}
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .unseen {
@@ -225,11 +239,91 @@ ol {
   min-width: 0;
 }
 
+.sort {
+  display: flex;
+  gap: 18px;
+  margin-top: 14px;
+  font: 400 14px / 20px var(--printed);
+}
+
+.sort button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 2px solid transparent;
+}
+
+.sort button:hover,
+.sort button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+
+.sort button[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.sort .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.entry .new {
+  align-self: center;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Ringed by hand, like an ingredient nobody uses. The pencil's red is too weak
+   on kraft. */
+.entry .count {
+  min-width: 22px;
+  padding: 0 5px;
+  border: 1.5px solid #8c1d09;
+  border-radius: 12px 10px 13px 9px;
+  color: #8c1d09;
+  text-align: center;
+  line-height: 19px;
+  font-weight: 600;
+}
+
+.entry[aria-current] .count {
+  border-color: currentColor;
+  color: inherit;
+}
+
+.entry .aside .icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+
+/* Ingredients, directions, photo: filled in once written */
+.entry .parts {
+  align-self: center;
+  flex: none;
+  display: flex;
+  gap: 3px;
+}
+
+.entry .parts span {
+  width: 8px;
+  height: 8px;
+  border: 1px solid currentColor;
+}
+
+.entry .parts .has {
+  background: currentColor;
+}
+
 .entry .aside,
 .entry .date {
   flex: none;
   font: 400 13px / var(--square) var(--printed);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 /* The pencil's red is too weak on kraft */
@@ -271,6 +365,144 @@ ol {
 
 .cover footer .press {
   flex: none;
+}
+
+.cover footer .round {
+  gap: 14px;
+}
+
+progress {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+progress::-webkit-progress-bar {
+  background: none;
+}
+
+progress::-webkit-progress-value {
+  background: currentColor;
+  transition: inline-size 0.3s;
+}
+
+.cover footer .syncing {
+  display: block;
+}
+
+.sync {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  border-radius: 3px;
+  font: 500 14px / 20px var(--printed);
+}
+
+.sync:disabled {
+  cursor: default;
+}
+
+.sync i {
+  flex: 1;
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+
+.sync b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 400;
+}
+
+.sync .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sync:hover:not(:disabled) b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sync.old i,
+.sync.unknown i,
+.sync.broken i {
+  border-top-style: dashed;
+  opacity: 0.6;
+}
+
+.sync.refused b,
+.sync.broken b {
+  color: #8c1d09;
+  font-weight: 600;
+}
+
+.sync.busy i {
+  height: 2px;
+  border: 0;
+  background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 12px) 0 0 / 12px 2px;
+  animation: run 0.5s linear infinite;
+}
+
+.sync.busy {
+  gap: 0;
+}
+
+.sync.busy span:first-child {
+  margin-right: 8px;
+}
+
+.sync.busy span:last-child {
+  margin-left: 8px;
+}
+
+@keyframes run {
+  to {
+    background-position-x: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync.busy i {
+    animation: none;
+  }
+}
+
+.cover footer .tools {
+  gap: 4px;
+  margin: 0 -7px;
+}
+
+.tools > span {
+  flex: 1;
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 3px;
+}
+
+.tool:hover:not(:disabled) {
+  background: rgb(53 35 15 / 0.12);
+}
+
+.tool:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.tool[aria-current] {
+  background: var(--cover-ink);
+  color: var(--paper);
 }
 
 /* The page */
@@ -357,13 +589,44 @@ ol {
   margin-bottom: calc(var(--square) * 2);
 }
 
-.check p {
-  max-width: 62ch;
+.check > dl {
+  min-width: 0;
+}
+
+.check > dl div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--square) * 0.75);
+}
+
+.check dt {
+  color: var(--faded);
+  font: 500 14px / var(--square) var(--printed);
+}
+
+.check dd {
+  display: flex;
+  gap: 6px;
 }
 
 .check .does {
   flex: none;
+  max-width: 40ch;
   text-align: right;
+}
+
+.passed {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 6px;
+  color: var(--faded);
+  font: 400 14px / var(--square) var(--printed);
+}
+
+.passed .icon {
+  width: 16px;
+  height: 16px;
 }
 
 .check .press {
@@ -372,7 +635,7 @@ ol {
   background: var(--paper);
 }
 
-.check .when {
+.when {
   color: var(--faded);
   font: 400 14px / var(--square) var(--printed);
 }
@@ -388,9 +651,63 @@ ol {
   margin-top: var(--square);
 }
 
+.group h3 {
+  display: flex;
+  gap: 12px;
+}
+
+.group h3 .turn {
+  opacity: 0;
+}
+
+.group:hover h3 .turn,
+.group h3 .turn:focus-visible {
+  opacity: 1;
+}
+
 .items li {
   display: flex;
   gap: 10px;
+}
+
+.ingredient {
+  display: flex;
+}
+
+.amount {
+  flex: none;
+  box-sizing: content-box;
+  width: var(--amount);
+  padding-right: 7px;
+  text-align: right;
+  font-weight: 600;
+}
+
+.items[style*="--amount: 0ch"] .amount {
+  display: none;
+}
+
+.remark,
+.extra .ingredient {
+  color: var(--faded);
+}
+
+.remark {
+  font-style: italic;
+}
+
+.figure {
+  white-space: nowrap;
+}
+
+/* Still there to copy, so that 1 3/4 never becomes 13/4 */
+.gap {
+  font-size: 0;
+}
+
+.fraction {
+  font-variant-numeric: lining-nums diagonal-fractions;
+  margin-left: 1px;
 }
 
 /* Quiet, since most findings are there to be fixed */
@@ -405,19 +722,6 @@ ol {
 
 .fine:hover {
   color: var(--ink);
-}
-
-.found .fine {
-  margin-left: 6px;
-}
-
-/* Within a line of words, a smaller one must not make the line taller */
-.check p .fine {
-  line-height: 1;
-}
-
-.marked {
-  color: var(--faded);
 }
 
 del {
@@ -445,7 +749,7 @@ ins {
   flex: none;
   color: var(--faded);
   font: 400 14px / var(--square) var(--printed);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .item .where.pencil {
@@ -521,6 +825,152 @@ mark {
   margin-top: var(--square);
 }
 
+/* The notebook's own pages */
+
+.settings > div {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: baseline;
+  margin-bottom: var(--square);
+}
+
+.settings label {
+  font: 500 16px / var(--square) var(--printed);
+}
+
+.settings p {
+  grid-column: 2;
+  color: var(--faded);
+}
+
+.settings input[type="text"],
+.settings select,
+.snapshots form input {
+  width: 100%;
+  max-width: 440px;
+  height: var(--square);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--ink), var(--ink)) 0 calc(100% - 1px) / 100% 1px no-repeat;
+}
+
+.settings select {
+  background-color: var(--paper);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ink);
+}
+
+.snapshots form {
+  display: flex;
+  align-items: center;
+  gap: var(--square);
+  margin-bottom: 36px;
+}
+
+.snapshots form .press {
+  flex: none;
+  background: var(--paper);
+}
+
+.taken {
+  max-height: calc(var(--square) * 9);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin-bottom: calc(var(--square) * 2);
+}
+
+.taken li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--square);
+}
+
+.taken input {
+  flex: none;
+}
+
+.taken input:disabled {
+  visibility: hidden;
+}
+
+.taken button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: var(--square);
+  padding: 0 6px;
+}
+
+.taken button:disabled {
+  cursor: default;
+}
+
+.taken .between {
+  background: linear-gradient(90deg, rgb(247 224 106 / 0.45) 56px, transparent 56px);
+}
+
+.taken time {
+  flex: none;
+  width: 200px;
+}
+
+.taken .called {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.changes > section {
+  margin-bottom: calc(var(--square) * 2);
+}
+
+.changes h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.changes h2 button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.changes dl > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 72ch);
+  margin-bottom: var(--square);
+}
+
+.changes dt {
+  color: var(--faded);
+  font: 500 14px / var(--square) var(--printed);
+}
+
+/* A change is not a mistake, so no red here */
+.changes del {
+  color: var(--faded);
+  text-decoration-color: currentColor;
+}
+
+.changes ins {
+  background: var(--marker);
+  color: inherit;
+}
+
+.skipped {
+  color: var(--faded);
+}
+
 .lines div {
   height: var(--square);
   background: linear-gradient(var(--faded), var(--faded)) 0 calc(100% - 5px) / 100% 1px no-repeat;
@@ -539,13 +989,17 @@ mark {
   .check .does {
     text-align: left;
   }
+
+  .passed {
+    justify-content: start;
+  }
 }
 
 /* The page under the cover, as a book opened upwards */
 @media (max-width: 760px) {
   .book {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 45% minmax(0, 1fr);
+    grid-template-rows: 48% minmax(0, 1fr);
     padding: 8px;
   }
 
@@ -559,7 +1013,49 @@ mark {
   }
 
   .cover header {
-    padding: 14px 20px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 20px;
+    padding: 12px 20px 8px;
+  }
+
+  .cover .name {
+    margin: 0;
+    font-size: 24px;
+  }
+
+  .cover .form {
+    flex: 1 1 100%;
+    order: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .cover .form div + div,
+  .sort {
+    margin-top: 0;
+  }
+
+  .cover footer {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 20px;
+    padding: 8px 20px;
+  }
+
+  .cover footer .syncing {
+    order: -1;
+  }
+
+  .cover footer div:first-child:not(.syncing) {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+
+  .tools > span {
+    display: none;
   }
 
   .page {
