@@ -1,0 +1,48 @@
+{
+  "name": "field-recipes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Keeps the recipes in a Day One journal complete and consistent",
+  "author": "Jacob Poteet",
+  "homepage": "https://github.com/JacobPoteet/FieldRecipes",
+  "main": "dist/desktop/main.mjs",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node tools/dev.ts",
+    "demo": "node tools/demo.ts",
+    "build": "vite build && vite build --config vite.desktop.config.ts",
+    "start": "vite build && node src/server/main.ts",
+    "desktop": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win --publish never",
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "lint": "oxlint",
+    "icon": "node tools/icon.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/jost": "^6.0.1",
+    "@fontsource/zilla-slab": "^6.0.0",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "oxlint": "^1.100.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

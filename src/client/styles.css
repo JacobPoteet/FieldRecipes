@@ -1,0 +1,525 @@
+/* A pocket memo book, open: the kraft inside cover on the left with the index
+   printed on it, a page of graph paper on the right, two staples between.
+   Everything on the page is a whole number of squares tall, so the words sit
+   on the lines. Red pencil is only for what needs putting right. */
+
+:root {
+  --square: 24px;
+  --kraft: #c9a473;
+  --cover-ink: #35230f;
+  --paper: #f7f6f1;
+  --grid: #d5dedb;
+  --ink: #27231d;
+  --faded: #655f54;
+  --pencil: #b8321a;
+  --marker: #f7e06a;
+  --desk: #39443c;
+  --printed: "Jost Variable", "Futura", "Century Gothic", sans-serif;
+  --written: "Zilla Slab", "Rockwell", Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--desk);
+  color: var(--ink);
+  font: 17px / var(--square) var(--written);
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.pencil {
+  color: var(--pencil);
+}
+
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* The book */
+
+.book {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  height: 100%;
+  padding: 16px;
+}
+
+.book::before,
+.book::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: calc(16px + clamp(300px, 100vw - 32px, 380px) - 2.5px);
+  width: 5px;
+  height: 44px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #8d9290, #f2f4f3 45%, #7d8280);
+  box-shadow: 0 0 0 0.5px rgb(39 35 29 / 0.55), 1px 1px 3px rgb(39 35 29 / 0.4);
+}
+
+.book::before {
+  top: 24%;
+}
+
+.book::after {
+  bottom: 24%;
+}
+
+.press {
+  font: 500 15px / 22px var(--printed);
+  padding: 6px 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.press:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.press:disabled {
+  cursor: default;
+  border-style: dashed;
+}
+
+/* A printed label with a line to write on */
+
+.form div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.form dt {
+  font: 500 14px / var(--square) var(--printed);
+}
+
+.form dd {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--square);
+  background: linear-gradient(currentColor, currentColor) 0 calc(100% - 2px) / 100% 1px no-repeat;
+}
+
+/* The cover */
+
+.cover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--cover-ink);
+  background: var(--kraft);
+  border-radius: 14px 0 0 14px;
+}
+
+/* The fold, shaded over everything on the cover */
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 26px;
+  background: linear-gradient(90deg, transparent, rgb(82 50 14 / 0.28));
+  pointer-events: none;
+}
+
+.cover header {
+  padding: 24px 28px 20px;
+}
+
+.cover .name {
+  font: 700 34px / 40px var(--printed);
+  letter-spacing: -0.01em;
+  margin-bottom: 12px;
+}
+
+.cover .form div + div {
+  margin-top: 6px;
+}
+
+.cover input {
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  line-height: 23px;
+  outline: 0;
+}
+
+.cover dd:has(input:focus) {
+  background-size: 100% 2px;
+}
+
+.cover nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cover-ink) transparent;
+}
+
+.cover h2 {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  font: 600 16px / 24px var(--printed);
+  padding: 8px 12px 6px;
+  background: var(--kraft);
+}
+
+.cover section + section {
+  margin-top: 16px;
+}
+
+.entry {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 12px;
+  border-radius: 3px;
+}
+
+.entry .title {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry .aside,
+.entry .date {
+  flex: none;
+  font: 400 13px / var(--square) var(--printed);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The pencil's red is too weak on kraft */
+.entry .pencil {
+  color: #8c1d09;
+  font-weight: 600;
+}
+
+.entry:hover {
+  background: rgb(53 35 15 / 0.1);
+}
+
+.entry[aria-current] {
+  background: var(--cover-ink);
+  color: var(--paper);
+}
+
+.entry[aria-current] .pencil {
+  color: inherit;
+}
+
+.cover .none {
+  padding: 8px 12px;
+}
+
+.cover footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 28px 18px;
+  border-top: 1px solid var(--cover-ink);
+  font: 400 14px / 20px var(--printed);
+}
+
+/* The page */
+
+.page {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--faded) transparent;
+  border-radius: 0 14px 14px 0;
+  /* The lines scroll with what is written on them. */
+  background:
+    linear-gradient(90deg, rgb(39 35 29 / 0.14), transparent 26px) scroll,
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 -6px / var(--square) var(--square) local,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) -1px 0 / var(--square) var(--square) local,
+    var(--paper);
+}
+
+.page article,
+.page .choose,
+.page .blank,
+.page .problem {
+  max-width: 1104px;
+  padding: calc(var(--square) * 2) calc(var(--square) * 2) calc(var(--square) * 3);
+}
+
+.page .problem {
+  padding-bottom: 0;
+}
+
+.page .problem p,
+.page .choose p {
+  margin-bottom: var(--square);
+}
+
+.page .choose li {
+  margin-bottom: 12px;
+}
+
+.page h1 {
+  font: 600 40px / calc(var(--square) * 2) var(--printed);
+  letter-spacing: -0.015em;
+  margin-bottom: var(--square);
+  text-wrap: balance;
+}
+
+.page h1.untitled {
+  color: var(--faded);
+}
+
+.page h2 {
+  font: 600 20px / var(--square) var(--printed);
+  margin-bottom: var(--square);
+}
+
+.page h3 {
+  font: 500 16px / var(--square) var(--printed);
+}
+
+.page article > header {
+  margin-bottom: var(--square);
+}
+
+.page .form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(264px, 1fr));
+  column-gap: var(--square);
+}
+
+.page .form dt {
+  color: var(--faded);
+}
+
+.needs {
+  margin-top: var(--square);
+  font: 500 17px / var(--square) var(--printed);
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(var(--square) * 2);
+  margin-bottom: calc(var(--square) * 2);
+}
+
+.check p {
+  max-width: 62ch;
+}
+
+.check .does {
+  flex: none;
+  text-align: right;
+}
+
+.check .press {
+  /* Two squares tall with its margin, so the page keeps its lines. */
+  margin: 0 0 12px;
+  background: var(--paper);
+}
+
+.check .when {
+  color: var(--faded);
+  font: 400 14px / var(--square) var(--printed);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: calc(var(--square) * 2);
+  margin-bottom: calc(var(--square) * 2);
+}
+
+.group + .group {
+  margin-top: var(--square);
+}
+
+.item {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--square);
+  width: 100%;
+}
+
+.item .what {
+  position: relative;
+}
+
+.item .where {
+  flex: none;
+  color: var(--faded);
+  font: 400 14px / var(--square) var(--printed);
+  font-variant-numeric: tabular-nums;
+}
+
+.item .where.pencil {
+  color: var(--pencil);
+  font-weight: 500;
+}
+
+button.item:hover .what,
+button.item[aria-pressed="true"] .what {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.circle {
+  position: absolute;
+  inset: -3px -12px -2px;
+  width: calc(100% + 24px);
+  height: calc(100% + 5px);
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--pencil);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.steps {
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  counter-increment: step;
+  padding-left: calc(var(--square) * 1.5);
+  white-space: pre-line;
+}
+
+.steps li + li {
+  margin-top: var(--square);
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  font: 600 17px / var(--square) var(--printed);
+}
+
+mark {
+  background: var(--marker);
+  color: inherit;
+  padding: 2px 0;
+}
+
+/* The step a use is in, when its words could not be found */
+.steps li.lit::before {
+  background: var(--marker);
+  padding: 0 6px;
+  left: -6px;
+}
+
+.unlisted {
+  text-decoration: underline wavy var(--pencil) 1.5px;
+  text-underline-offset: 4px;
+}
+
+.notes li {
+  max-width: 70ch;
+}
+
+.notes li + li {
+  margin-top: var(--square);
+}
+
+.lines div {
+  height: var(--square);
+  background: linear-gradient(var(--faded), var(--faded)) 0 calc(100% - 5px) / 100% 1px no-repeat;
+}
+
+@media (max-width: 1080px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .check {
+    flex-direction: column;
+    gap: var(--square);
+  }
+
+  .check .does {
+    text-align: left;
+  }
+}
+
+/* The page under the cover, as a book opened upwards */
+@media (max-width: 760px) {
+  .book {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 45% minmax(0, 1fr);
+    padding: 8px;
+  }
+
+  .book::before,
+  .book::after {
+    display: none;
+  }
+
+  .cover {
+    border-radius: 14px 14px 0 0;
+  }
+
+  .cover header {
+    padding: 14px 20px 10px;
+  }
+
+  .page {
+    border-radius: 0 0 14px 14px;
+  }
+
+  .page article,
+  .page .choose,
+  .page .blank,
+  .page .problem {
+    padding-inline: var(--square);
+  }
+}

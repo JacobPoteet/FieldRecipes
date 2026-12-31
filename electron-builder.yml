@@ -1,0 +1,35 @@
+# The Windows installer, built by `npm run dist`. Everything the app runs is
+# bundled into dist/ (vite.desktop.config.ts), so it carries no node_modules.
+appId: io.github.jacobpoteet.field-recipes
+productName: Field Recipes
+copyright: Copyright © Jacob Poteet
+
+directories:
+  output: dist/release
+  buildResources: desktop
+
+files:
+  - package.json
+  - dist/desktop/**
+  - dist/client/**
+  - desktop/icon.png
+  - "!node_modules/**"
+
+# Plain files rather than an asar archive: the server reads dist/client from disk.
+asar: false
+
+electronLanguages:
+  - en-US
+
+win:
+  target: nsis
+  icon: desktop/icon.png
+
+# One click, for this user only. Settings in %APPDATA%\FieldRecipes stay
+# through an uninstall.
+nsis:
+  oneClick: true
+  perMachine: false
+  runAfterFinish: false
+  deleteAppDataOnUninstall: false
+  artifactName: Field-Recipes-Setup-${version}.${ext}

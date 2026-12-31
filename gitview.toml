@@ -1,0 +1,11 @@
+# Tasks GitView shows for this repository, besides every package.json script.
+
+# The gates CI runs, in one go. PowerShell 5.1 has no &&.
+[[task]]
+name = "verify"
+command = "npm test; if ($?) { npm run check }; if ($?) { npm run lint }"
+
+# Build this checkout and install it for the current user.
+[[task]]
+name = "install"
+command = "powershell -ExecutionPolicy Bypass -File tools/install-local.ps1 -Launch"

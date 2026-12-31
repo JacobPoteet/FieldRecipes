@@ -1,0 +1,74 @@
+# Field Recipes
+
+A Windows app for the recipes Jacob keeps in a Day One journal: it shows which ones are unfinished, checks each ingredient against the directions, and will help write the rest. Electron window over a small Hono server and a React page, styled as an open field notebook.
+
+Follows the workflow standard in the user CLAUDE.md: squash merges, `/release` to cut a release, bugs fixed when found. Deviations are listed at the end.
+
+## Commands
+
+```bash
+npm run demo     # the app on sample recipes, with stand-ins for Day One and Claude, on :5183
+npm run dev      # the same page on your real journal: server on :3100 or the next free port, Vite on :5183
+npm start        # build, then the server alone on :3100
+npm run desktop  # build, then the Windows app from the checkout
+npm run dist     # the installer, in dist/release
+npm test         # vitest, src/**/*.test.ts
+npm run check    # tsc --noEmit
+npm run lint     # oxlint
+npm run icon     # redraw desktop/icon.png and the favicon
+```
+
+`tools/install-local.ps1` builds a checkout and installs it for the current user.
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `src/shared/recipe.ts`, `check.ts` | What a recipe and a check are, for both sides |
+| `src/shared/match.ts` | Finds each ingredient in the directions by its words alone, with no Claude |
+| `src/server/dayone.ts` | Day One's command line tool: journals, entries, sync |
+| `src/server/blocks.ts`, `parse.ts` | An entry's rich text or Markdown as lines, and those lines as a recipe |
+| `src/server/claude.ts` | Claude's check: the prompt, the call, and `settle`, which holds the answer to the recipe's own words |
+| `src/server/shelf.ts` | Joins them. Keeps `settings.json` (which journal) and `checks.json` (what Claude found) in the home folder |
+| `src/server/app.ts`, `serve.ts`, `main.ts` | Routes and who may ask, starting it, and running it without the window |
+| `src/client/` | `Contents.tsx` is the cover with the index, `Page.tsx` the recipe |
+| `src/desktop/main.ts` | The Electron window, with the server in the same process |
+| `src/server/fake-dayone.ts`, `fake-claude.ts`, `sample-recipes.ts` | Stand-ins for the tests and the demo |
+
+The home folder is `%APPDATA%\FieldRecipes` for the app and `.field-recipes/` for a checkout. `FIELD_RECIPES_HOME` moves it.
+
+## Rules that hold across changes
+
+| Rule | Why |
+|---|---|
+| Claude changes what consistency and grammar need, and keeps Jacob's voice: his phrasing, asides and order of steps. Compare its answer with the original word by word. Small corrections and the house format go in and are shown. Anything that rewords a sentence or restructures, such as a paragraph split into steps, waits beside the original until he accepts it | He expects changes and wants to see them, in recipes that still sound like him. A model told to fix only grammar will sometimes rewrite. Marquee's `mend` in `src/server/proofread.ts` tells a small change from a large one |
+| Claude never fills a gap. A missing amount, time or step becomes a question for Jacob | He chose this. A plausible guess in a recipe is worse than a blank |
+| Hold every answer from Claude to the recipe's text before showing it. `settle` drops words the directions never say, and an answer that skips an ingredient is an error | A false "never used" costs his trust in the rest |
+| Claude runs on the PC's own sign-in. Never pass it `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and never trust `claude auth status` | A token goes before the sign-in, so a broken one fails every call while that command still says all is well. An API key would be billed |
+| Read only the journal that holds the recipes | The others are a private diary |
+| Never sync, write or edit against Jacob's account from a session or a test. Listing the recipes journal is fine when he has asked for work that needs it | The journal is real, and a sync sends whatever its outbox holds |
+| This version reads. Before the app edits an existing entry, check that `@dayone/cli` is newer than 0.23.1 and test on a throwaway journal | In 0.23.1 an edited entry can keep showing its old text (DayOne-Cli issue 38, fixed after that release) |
+| A sync's `ok` proves nothing. Look at its `resources` | `dayone sync` reports success with no network (DayOne-Cli issue 93) |
+| The server answers only this PC's own page: loopback, a local `Host`, the same origin | It has no login, and another site can point its own name at 127.0.0.1 |
+| Recipe text goes to other programs through stdin | Any program can read another's arguments |
+| No real recipe in the repo, an issue, a PR or a screenshot. Use `sample-recipes.ts`, which was written for this | The repo is public. His are family recipes, and some are copied from books |
+| Import local files with their `.ts` extension, and use erasable TypeScript only | Node runs `src/server` through its own type stripping, with no build step |
+| Ask before adding a runtime dependency | Today: hono, @hono/node-server, react, react-dom, zod, and the Jost and Zilla Slab fonts |
+| Everything on the page is a whole number of `--square` tall. Red pencil marks only what needs putting right | The words sit on the graph paper's lines, and red loses its meaning as decoration |
+| Borrow the feel of a pocket memo book, and no brand's name, logo or layout | Field Notes is a trademark, and the repo is public |
+
+## The house format
+
+Title, an optional yield, `Ingredients:`, `Directions:`, `Notes:` when there are any, and a photo. Ingredients may sit under group lines such as `Topping:`. Directions carry the amounts in bold. A recipe with everything but notes is complete.
+
+## Verify a change
+
+`npm test`, `npm run check` and `npm run lint` (GitView's `verify` task runs all three), then `npm run demo` and open http://127.0.0.1:5183. Check the tomato soup: two ingredients circled, two foods underlined, and the step lights up when you point at an ingredient. For a desktop change, run `npm run desktop` with `FIELD_RECIPES_HOME` set to a scratch folder.
+
+## Cutting a release
+
+Not set up yet: the release workflow lands with the first `/release`. The version lives in `package.json`.
+
+## Deviations from the standard
+
+- No wiki yet. The README and this file hold the documentation until it outgrows them.

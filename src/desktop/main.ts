@@ -1,0 +1,83 @@
+import { app, BrowserWindow, dialog, Menu, session, shell } from "electron";
+import { join, resolve } from "node:path";
+import { start } from "../server/serve.ts";
+
+// The Windows app: the server in this process, on a port of its own that only
+// this PC can reach, and the notebook in a window. Bundled to
+// dist/desktop/main.mjs with the server inside.
+
+const APP_ID = "io.github.jacobpoteet.field-recipes";
+
+// Which journal, and what Claude found: %APPDATA%\FieldRecipes, or
+// FIELD_RECIPES_HOME. Electron's own caches go in its app\ subfolder.
+const home = process.env.FIELD_RECIPES_HOME ? resolve(process.env.FIELD_RECIPES_HOME) : join(app.getPath("appData"), "FieldRecipes");
+app.setPath("userData", join(home, "app"));
+// Windows keeps one icon per ID, and a run from a checkout has Electron's.
+app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`);
+
+let window: BrowserWindow | null = null;
+
+// Not a top-level await: Electron fires `ready` only after the main module has
+// finished loading.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+else void app.whenReady().then(run);
+
+async function run(): Promise<void> {
+  Menu.setApplicationMenu(null);
+  // The page asks for nothing a browser would ask leave for.
+  session.defaultSession.setPermissionRequestHandler((_page, _permission, answer) => answer(false));
+
+  let url: string;
+  try {
+    ({ url } = await start({ home, port: 0 }));
+  } catch (error) {
+    dialog.showErrorBox("Field Recipes could not start", error instanceof Error ? error.message : String(error));
+    return app.quit();
+  }
+
+  window = new BrowserWindow({
+    width: 1360,
+    height: 900,
+    minWidth: 480,
+    minHeight: 480,
+    show: false,
+    title: "Field Recipes",
+    backgroundColor: "#39443c",
+    icon: join(app.getAppPath(), "desktop", "icon.png"),
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  const win = window;
+  win.once("ready-to-show", () => win.show());
+  win.on("closed", () => {
+    window = null;
+  });
+
+  // The window never leaves the notebook. A web link opens in the browser.
+  const follow = (target: string) => {
+    if (/^https?:/.test(target) && !target.startsWith(url)) void shell.openExternal(target);
+  };
+  win.webContents.setWindowOpenHandler(({ url: target }) => {
+    follow(target);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, target) => {
+    if (target.startsWith(url)) return;
+    event.preventDefault();
+    follow(target);
+  });
+
+  win.webContents.on("before-input-event", (event, { type, key }) => {
+    if (type !== "keyDown" || !["F5", "F11", "F12"].includes(key)) return;
+    event.preventDefault();
+    if (key === "F5") win.webContents.reload();
+    if (key === "F11") win.setFullScreen(!win.isFullScreen());
+    if (key === "F12") win.webContents.toggleDevTools();
+  });
+  await win.loadURL(url);
+}
+
+app.on("second-instance", () => {
+  if (window?.isMinimized()) window.restore();
+  window?.focus();
+});
+app.on("window-all-closed", () => app.quit());
