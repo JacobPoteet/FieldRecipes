@@ -1,0 +1,15 @@
+node_modules/
+dist/
+
+# A run from a checkout keeps its settings and saved checks here
+.field-recipes/
+
+# Local agent config: the wiki location never enters the repo
+.claude/*.local
+.claude/worktrees/
+.impeccable/
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
