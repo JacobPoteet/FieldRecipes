@@ -17,11 +17,11 @@ type OnFine = (keys: string[], what: string) => Promise<void>;
 type Pointed = { kind: "item" | "unlisted" | "slip"; index: number };
 type Pointing = (kind: Pointed["kind"], index: number) => object;
 
-type Props = { recipe: Shelved; settings: Settings; onCheck: (check: Check) => void; onFine: OnFine; onSettings: OnSettings; tagging?: Tagging; finishing?: { begun: boolean; onFinish: () => void } | null };
+type Props = { recipe: Shelved; settings: Settings; onCheck: (check: Check) => void; onFine: OnFine; onSettings: OnSettings; tagging?: Tagging; finishing?: { begun: boolean; onFinish: () => void } | null; onCook?: (() => void) | null };
 // Left out where the tags are only shown.
 type Tagging = { known: string[]; onTags: (tags: string[], label: string) => void };
 
-export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging, finishing }: Props) {
+export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging, finishing, onCook }: Props) {
   const [hovered, setHovered] = useState<Pointed | null>(null);
   // A click holds the mark, since a long step may need scrolling to.
   const [held, setHeld] = useState<Pointed | null>(null);
@@ -73,7 +73,14 @@ export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging, f
   return (
     <article>
       <header>
-        <h1 className={recipe.title ? undefined : "untitled"}>{recipe.title ? <Words line={[{ text: recipe.title }]} marks={marksOn("title", 0)} /> : nameOf(recipe)}</h1>
+        <div className="titles">
+          <h1 className={recipe.title ? undefined : "untitled"}>{recipe.title ? <Words line={[{ text: recipe.title }]} marks={marksOn("title", 0)} /> : nameOf(recipe)}</h1>
+          {onCook && (
+            <button type="button" className="press" onClick={onCook}>
+              Cook
+            </button>
+          )}
+        </div>
         <dl className="form">
           <Field name="Date">{dayOf(recipe, "long")}</Field>
           <Field name="Yields">{recipe.yields}</Field>
@@ -202,11 +209,11 @@ function Heading({ group, settings, onSettings }: { group: Group; settings: Sett
 
 // Wide enough for the longest amount in a group, so that they line up. A
 // fraction is drawn narrower than it is written.
-const amountWidth = (items: readonly string[]): number =>
+export const amountWidth = (items: readonly string[]): number =>
   Math.min(6, Math.max(0, ...items.map((item) => figuresIn(item.slice(0, amountIn(item))).reduce((sum, each) => sum + ("text" in each ? each.text.length : each.whole.length + 1.6), 0))));
 
 // The amount, the thing, and any remark after a dash, each in its own weight.
-function Ingredient({ item, marks }: { item: string; marks: Mark[] }) {
+export function Ingredient({ item, marks }: { item: string; marks: Mark[] }) {
   const [amount, remark] = [amountIn(item), remarkIn(item)];
   const part = (from: number, to: number) => <Words line={[{ text: item.slice(from, to) }]} marks={marks.flatMap((mark) => (mark.at < to && mark.end > from ? [{ ...mark, at: Math.max(mark.at, from) - from, end: Math.min(mark.end, to) - from }] : []))} />;
   return (
@@ -235,7 +242,7 @@ const Figures = ({ text }: { text: string }) =>
     ),
   );
 
-function Words({ line, marks = [] }: { line: Line; marks?: Mark[] }) {
+export function Words({ line, marks = [] }: { line: Line; marks?: Mark[] }) {
   return piecesOf(line, marks).map((piece, i) => {
     let words: ReactNode = <Figures text={piece.text} />;
     if (piece.italic) words = <em>{words}</em>;
