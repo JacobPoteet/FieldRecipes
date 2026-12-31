@@ -10,6 +10,7 @@
 
 I keep my recipes in [Day One](https://dayoneapp.com), so I can read them on my phone and have them printed as a book. A lot of them are a photo and a title I meant to come back to. Field Recipes is a Windows app that sorts out which ones need work and what they need.
 
+- **New recipes** start as rough notes, typed or pasted. Claude sorts them into place and tidies them: small fixes go in and are shown, a rewording waits for you to take it, and a missing time or amount comes back as a question. Then the recipe goes to Day One with its photo and tags.
 - **The index** sorts by status, date or name, and marks what each recipe lacks.
 - **The check** goes both ways. It circles an ingredient the directions never use, and underlines a food the directions call for that the list lacks.
 - **Spelling slips** get a red pencil too. Claude marks the word and what it should be, and leaves the way you write alone.
@@ -18,9 +19,9 @@ I keep my recipes in [Day One](https://dayoneapp.com), so I can read them on my 
 - **Point at an ingredient** and the words that use it light up in the directions.
 - **Snapshots** keep a copy of every recipe each time something changes. Take your own when you like, and compare any two word by word.
 - **A line between this PC and Day One** shows whether they hold the same recipes: whole when they match, dashed when nobody has looked lately, broken when the sync failed.
-- **Undo** takes back marks and settings, with Ctrl+Z.
+- **Undo** takes back anything you do in the app, with Ctrl+Z.
 
-This version never changes an entry, and it opens one journal: the one called Recipes, or the one you pick. It syncs when you open it, as `dayone sync` does, which also sends anything another program left waiting. You can turn that off in the settings.
+The app adds the recipes you send, and never changes an entry that is there. It opens one journal: the one called Recipes, or the one you pick. It syncs when you open it, as `dayone sync` does, which also sends anything another program left waiting. You can turn that off in the settings.
 
 ## Set up
 
@@ -40,7 +41,7 @@ cd FieldRecipes
 powershell -ExecutionPolicy Bypass -File tools/install-local.ps1 -Launch
 ```
 
-The check works by name alone out of the box. For the closer reading, install [Claude Code](https://claude.com/claude-code) and sign in. You can check one recipe or all of them. A check sends that recipe's title, ingredients, directions and notes to Claude, on your own subscription, and only when you press a button. The app saves what it finds and asks again only when the recipe changes.
+The check works by name alone out of the box. For the closer reading, install [Claude Code](https://claude.com/claude-code) and sign in. Without it you can still write recipes, but not have them sorted or tidied. You can check one recipe or all of them. A check sends that recipe's title, ingredients, directions and notes to Claude, on your own subscription, and only when you press a button. The app saves what it finds and asks again only when the recipe changes.
 
 ## Try it without Day One
 
@@ -53,6 +54,6 @@ Open http://127.0.0.1:5183 for a notebook of sample recipes.
 
 ## Where things are
 
-Your recipes stay in Day One. The app keeps your settings, snapshots, Claude's findings and the ones you marked as fine in `%APPDATA%\FieldRecipes`. Snapshots hold the words of your recipes, not the photos.
+Your recipes stay in Day One. The app keeps your drafts, settings, snapshots, Claude's findings and the ones you marked as fine in `%APPDATA%\FieldRecipes`. Snapshots hold the words of your recipes, not the photos.
 
 MIT licensed. Not affiliated with Day One, Automattic or Field Notes.

@@ -26,6 +26,14 @@ export class History {
     });
   }
 
+  // Remembers something that was done already, such as typing.
+  did(step: Step): Promise<void> {
+    return this.#next(async () => {
+      this.#done = [...this.#done, step].slice(-MOST);
+      this.#undone = [];
+    });
+  }
+
   undo(): Promise<void> {
     return this.#next(async () => {
       const step = this.#done.at(-1);

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Shelved } from "../shared/check.ts";
-import { amountIn, dayOf, figuresIn, finds, matchOf, missingOf, piecesOf, remarkIn, sectionsOf } from "./words.ts";
+import { dayOf, finds, matchOf, missingOf, piecesOf, sectionsOf } from "./words.ts";
 
 test("marks cut a line across its own bold", () => {
   const line = [{ text: "Warm " }, { text: "olive oil", bold: true as const }, { text: "." }];
@@ -31,35 +31,6 @@ test("what is missing reads as a list", () => {
 test("a slip's fix comes once, at its end, however it is cut", () => {
   const pieces = piecesOf([{ text: "Si" }, { text: "mer", bold: true }, { text: " it" }], [{ at: 0, end: 5, kind: "slip", fix: "Simmer" }, { at: 3, end: 8, kind: "lit" }]);
   expect(pieces.map(({ text, slip, fix }) => [text, slip, fix])).toEqual([["Si", true, null], ["m", true, null], ["er", true, "Simmer"], [" it", false, null]]);
-});
-
-test.each([
-  ["1 3/4 cups flour", "1 3/4"],
-  ["1-1/2 cups flour", "1-1/2"],
-  ["½ teaspoon salt", "½"],
-  ["1¾ cups milk", "1¾"],
-  ["2-3 teaspoons curry powder", "2-3"],
-  ["2 to 3 onions", "2 to 3"],
-  ["1/2 to 1 1/2 cups water", "1/2 to 1 1/2"],
-  ["28oz tomatoes", "28"],
-  ["1.5 lb beef", "1.5"],
-  ["80/20 beef", "80/20"],
-  ["2% milk", ""],
-  ["1/2-inch ginger", ""],
-  ["Onions", ""],
-])("%j opens with the amount %j", (item, amount) => {
-  expect(item.slice(0, amountIn(item))).toBe(amount);
-});
-
-test("a fraction keeps its whole number, however it is written", () => {
-  const said = (text: string) => figuresIn(text).map((each) => ("text" in each ? each.text : `<${each.whole}|${each.top}/${each.bottom}>`)).join("");
-  expect(["1 3/4 cups", "1-1/2 cups", "½ cup", "1½ cups", "about 1/2 cup or 3 1⁄4", "2 (14 1/2 oz) cans", "15/16 inch"].map(said)).toEqual(["<1|3/4> cups", "<1|1/2> cups", "<|1/2> cup", "<1|1/2> cups", "about <|1/2> cup or <3|1/4>", "2 (<14|1/2> oz) cans", "<|15/16> inch"]);
-  expect(["11/12/2026", "28 oz", "350"].map(said)).toEqual(["11/12/2026", "28 oz", "350"]);
-});
-
-test("a remark begins at its dash, and an amount after one is no remark", () => {
-  const cut = (item: string) => item.slice(remarkIn(item));
-  expect(["Green beans - precooked slightly", "Kidney beans -last", "Chili powder -1/4 cup +", "all-purpose flour"].map(cut)).toEqual([" - precooked slightly", " -last", "", ""]);
 });
 
 const shelved = (title: string | null, day: string, standing: Shelved["standing"] = "complete") => ({ title, at: Date.parse(day), zone: "UTC", standing }) as Shelved;

@@ -1,4 +1,4 @@
-import type { Use } from "./check.ts";
+import type { Check, Use } from "./check.ts";
 import { itemsOf, textOf, type Recipe } from "./recipe.ts";
 
 // Finds each ingredient in the directions by its words alone. It leans towards
@@ -20,6 +20,8 @@ const HOW = words(`a an the of or and from up with without into in on for to as 
   large medium small big little jumbo mini thick thin whole boneless skinless bone skin lean ripe unripe firm soft
   optional taste needed desired garnish serving topping favorite preferred store bought homemade good quality organic
   unsalted salted low reduced sodium fat free style brand cook sharp mild`);
+// A unit, or a word about how something is prepared.
+export const isMeasure = (word: string): boolean => UNITS.has(singular(word)) || HOW.has(singular(word));
 // These say which one, and mean nothing alone: "until brown" is not the sugar.
 const WHICH = words(`red green yellow orange white black brown golden purple dark light sweet sour hot spicy smoked heavy all purpose baking cooking table kosher sea virgin baby fire long short grain wide hard instant`);
 
@@ -147,3 +149,6 @@ function longest(names: readonly Name[], tokens: readonly Token[], i: number): {
   }
   return best;
 }
+
+// The check that needs no Claude.
+export const byName = (recipe: Recipe): Check => ({ by: "name", at: null, uses: findByName(recipe).map((uses) => uses.map(({ step, at, end }) => ({ step, at, end }))), unlisted: [], slips: [] });

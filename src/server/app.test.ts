@@ -17,9 +17,9 @@ const pretend = (what: object) => writeFileSync(join(home, "fake-dayone.json"), 
 function app() {
   const env = { ...process.env, FIELD_RECIPES_DAYONE: resolve("src/server/fake-dayone.ts"), FIELD_RECIPES_CLAUDE: resolve("src/server/fake-claude.ts"), DAYONE_CONFIG_DIR: home, CLAUDE_CONFIG_DIR: home };
   const run = runner(env);
-  const dayone = new DayOne((args, timeout) => {
+  const dayone = new DayOne((args, timeout, input) => {
     asked.push(args);
-    return run(args, timeout);
+    return run(args, timeout, input);
   }, 1);
   return createApp(new Shelves({ home, dayone, claude: new Claude(undefined, env) }), null);
 }
@@ -70,9 +70,11 @@ describe("how it stands to Day One", () => {
   const shelfOf = async (answer: Response | Promise<Response>) => (await (await answer).json()) as Shelf;
 
   test("says when the two last matched, and what is waiting to go", async () => {
-    pretend({ queue: [{ id: "entry:recipes:oat-bars", status: "pending" }, { id: "original_media:recipes:oat-bars:m1", status: "pending" }, { id: "entry:recipes:bean-chili", status: "failed" }, { id: "entry:diary:secret", status: "pending" }] });
+    pretend({ refuses: ["entry:recipes:bean-chili"], queue: [{ id: "entry:recipes:oat-bars", status: "pending" }, { id: "original_media:recipes:oat-bars:m1", status: "pending" }, { id: "entry:recipes:bean-chili", status: "failed" }, { id: "entry:diary:secret", status: "pending" }] });
     expect((await shelfOf(get("/api/shelf"))).sync).toEqual({ at: null, waiting: ["oat-bars"], refused: ["bean-chili"], known: true });
     const { sync } = await shelfOf(post("/api/sync"));
+    // Tried once more, and no other journal is.
+    expect(asked.filter((args) => args[1] === "retry").map((args) => args.at(-1))).toEqual(["entry:recipes:bean-chili"]);
     expect(sync).toMatchObject({ waiting: [], refused: ["bean-chili"] });
     expect(Date.now() - sync.at!).toBeLessThan(10_000);
     expect((await shelfOf(get("/api/shelf"))).sync.at).toBe(sync.at);
@@ -113,7 +115,7 @@ describe("settings", () => {
     writeFileSync(join(home, "settings.json"), '{"journal":"recipes","sort":"sideways","reversed":true}');
     const one = app();
     const [first] = await Promise.all([post("/api/settings", { extras: ["Core"] }, one), post("/api/settings", { sort: "name" }, one)]);
-    expect(await first!.json()).toEqual({ journal: "recipes", sort: "status", reversed: true, autoSync: true, hideExtras: false, extras: ["Core"] });
+    expect(await first!.json()).toEqual({ journal: "recipes", sort: "status", reversed: true, autoSync: true, hideExtras: false, always: ["#Recipe"], sources: ["#MomsRecipe", "#WebRecipe", "#BookRecipe", "#MyRecipe"], extras: ["Core"] });
     expect(JSON.parse(readFileSync(join(home, "settings.json"), "utf8"))).toMatchObject({ sort: "name", extras: ["Core"] });
     expect((await post("/api/settings", { sort: "sideways" })).status).toBe(400);
   });

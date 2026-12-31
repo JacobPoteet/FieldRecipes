@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Problem, Shelf, Shelved } from "../shared/check.ts";
+import { isBlank, newDraft, type Draft } from "../shared/draft.ts";
 import type { SettingsChange } from "../shared/settings.ts";
+import { tagsIn } from "../shared/tags.ts";
 import { api, problemOf } from "./api.ts";
 import { Contents } from "./Contents.tsx";
+import { DraftPage, type How } from "./DraftPage.tsx";
 import { Page } from "./Page.tsx";
 import { goRound, uncheckedIn, type Round } from "./rounds.ts";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { Snapshots } from "./Snapshots.tsx";
+import { Typing } from "./typing.ts";
 import { History, type Steps } from "./undo.ts";
 import { nameOf, sectionsOf } from "./words.ts";
 
@@ -17,6 +21,8 @@ const fromHash = () => decodeURIComponent(location.hash.slice(1)) || null;
 const FRESH_MS = 15_000;
 // And sooner than this does not sync again.
 const SYNC_MS = 10 * 60_000;
+// Typing that stops for this long is one step to undo.
+const REST_MS = 1200;
 
 export function App() {
   const [shelf, setShelf] = useState<Shelf | null>(null);
@@ -31,6 +37,8 @@ export function App() {
   const [going, setGoing] = useState(false);
   const [steps, setSteps] = useState<Steps>({ undo: null, redo: null });
   const taken = useMemo(() => new History(setSteps), []);
+  // False once a save has failed, until one works.
+  const [saved, setSaved] = useState(true);
   const stop = useRef(false);
   const page = useRef<HTMLElement>(null);
   // When the shelf was last asked for, and how often something on it changed
@@ -38,24 +46,39 @@ export function App() {
   const asked = useRef(0);
   const changes = useRef(0);
 
+  const live = useRef<Shelf | null>(null);
+  useEffect(() => {
+    live.current = shelf;
+  }, [shelf]);
+  const typing = useMemo(() => {
+    const onSaved = (error: unknown) => {
+      setSaved(error === null);
+      if (error) setProblem(problemOf(error));
+    };
+    return new Typing({ save: api.putDraft, onSaved });
+  }, []);
+  // Typing still under way, which is one step to undo.
+  const burst = useRef<{ field: string; before: Draft; after: Draft; timer: ReturnType<typeof setTimeout> } | null>(null);
+
   const failed = useCallback((error: unknown) => {
     setProblem(problemOf(error));
     setBusy(null);
   }, []);
   const read = useCallback(async (ask: () => Promise<Shelf> = api.shelf): Promise<Shelf> => {
     asked.current = Date.now();
-    let before = changes.current;
+    const now = () => changes.current + typing.saves;
+    let before = now();
     let shelf = await ask();
     const { news } = shelf;
-    while (changes.current !== before) {
-      before = changes.current;
+    while (now() !== before) {
+      before = now();
       shelf = await api.shelf();
     }
-    setShelf(shelf);
+    setShelf({ ...shelf, drafts: typing.over(shelf.drafts) });
     setProblem(null);
     setBusy(null);
     return { ...shelf, news };
-  }, []);
+  }, [typing]);
   // The recipes stay on the page when Day One cannot be reached.
   const sync = useCallback(async () => {
     setBusy("syncing");
@@ -93,13 +116,79 @@ export function App() {
     };
   }, [busy, going, read, sync, shelf]);
 
-  const back = useCallback(() => void taken.undo().catch(failed), [taken, failed]);
-  const forth = useCallback(() => void taken.redo().catch(failed), [taken, failed]);
+  const turnTo = useCallback((to: string) => {
+    history.replaceState(null, "", `#${encodeURIComponent(to)}`);
+    setOpen(to);
+    setNews((news) => new Set([...news].filter((id) => id !== to)));
+    page.current?.scrollTo({ top: 0 });
+  }, []);
+
+  const putDraft = useCallback((draft: Draft) => {
+    typing.put(draft);
+    setShelf((shelf) => shelf && { ...shelf, drafts: typing.over(shelf.drafts) });
+  }, [typing]);
+  // Undoing turns to the draft, so that it shows what it did.
+  const stepOf = useCallback((label: string, before: Draft, after: Draft) => {
+    const put = async (draft: Draft) => {
+      putDraft({ ...draft, edited: Date.now() });
+      turnTo(draft.id);
+    };
+    return { label, undo: () => put(before), redo: () => put(after) };
+  }, [putDraft, turnTo]);
+  const rest = useCallback(() => {
+    const typed = burst.current;
+    if (!typed) return;
+    clearTimeout(typed.timer);
+    burst.current = null;
+    void taken.did(stepOf(`typing in ${typed.field}`, typed.before, typed.after));
+  }, [taken, stepOf]);
+  const onEdit = useCallback((id: string, to: (draft: Draft) => Draft, how: How) => {
+    const before = typing.unsaved().find((draft) => draft.id === id) ?? live.current?.drafts.find((draft) => draft.id === id);
+    if (!before) return;
+    const after = { ...to(before), edited: Date.now() };
+    if ("typing" in how) {
+      const typed = burst.current;
+      if (typed && (typed.field !== how.typing || typed.before.id !== id)) rest();
+      else if (typed) clearTimeout(typed.timer);
+      burst.current = { field: how.typing, before: burst.current?.before ?? before, after, timer: setTimeout(rest, REST_MS) };
+    } else {
+      rest();
+      void taken.did(stepOf(how.label, before, after));
+    }
+    putDraft(after);
+  }, [typing, taken, rest, stepOf, putDraft]);
+  const begin = () => {
+    const blank = shelf?.drafts.find((draft) => isBlank(draft) && !draft.of);
+    if (blank) return turnTo(blank.id);
+    const id = crypto.randomUUID().replaceAll("-", "").toUpperCase();
+    putDraft(newDraft(id, Date.now(), shelf?.settings.always ?? []));
+    turnTo(id);
+  };
+  const send = async (id: string) => {
+    rest();
+    await typing.flush(id);
+    changes.current++;
+    const shelf = await api.send(id);
+    setShelf({ ...shelf, drafts: typing.over(shelf.drafts) });
+    turnTo(id);
+    void sync();
+  };
+
+  const back = useCallback(() => {
+    rest();
+    void taken.undo().catch(failed);
+  }, [taken, failed, rest]);
+  const forth = useCallback(() => {
+    rest();
+    void taken.redo().catch(failed);
+  }, [taken, failed, rest]);
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      // What someone types has an undo of its own.
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y") || (event.target as Element).closest?.("input:not([type=checkbox]):not([type=radio]), select")) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y")) return;
+      // What someone types has an undo of its own, except in a draft.
+      const field = (event.target as Element).closest?.("input:not([type=checkbox]):not([type=radio]), select, textarea");
+      if (field && (!field.closest(".draft") || field.closest(".tags"))) return;
       event.preventDefault();
       if (key === "y" || event.shiftKey) forth();
       else back();
@@ -108,15 +197,9 @@ export function App() {
     return () => removeEventListener("keydown", press);
   }, [back, forth]);
 
-  const turnTo = (to: string) => {
-    history.replaceState(null, "", `#${encodeURIComponent(to)}`);
-    setOpen(to);
-    setNews((news) => new Set([...news].filter((id) => id !== to)));
-    page.current?.scrollTo({ top: 0 });
-  };
   const change = useCallback((id: string, change: Partial<Shelved>) => {
     changes.current++;
-    setShelf((shelf) => shelf && { ...shelf, recipes: shelf.recipes.map((each) => (each.id === id ? { ...each, ...change } : each)) });
+    setShelf((shelf) => shelf && { ...shelf, recipes: shelf.recipes.map((each) => (each.id === id ? { ...each, ...change } : each)), drafts: change.fine ? shelf.drafts.map((each) => (each.id === id ? { ...each, fine: change.fine! } : each)) : shelf.drafts });
   }, []);
 
   const setTo = async (change: SettingsChange) => {
@@ -136,7 +219,7 @@ export function App() {
     if (!label || (change.journal && !before.journal)) return setTo(change);
     await taken.do({ label, redo: () => setTo(change), undo: () => setTo(before) });
   };
-  const onFine = ({ id, fine }: Shelved, keys: string[], label: string) => {
+  const onFine = ({ id, fine }: Pick<Shelved, "id" | "fine">, keys: string[], label: string) => {
     const mark = async (keys: string[]) => change(id, { fine: await api.fine(id, keys) });
     return taken.do({ label, redo: () => mark(keys), undo: () => mark(fine) });
   };
@@ -153,17 +236,20 @@ export function App() {
   };
 
   const own = open?.startsWith("/") ? open : null;
-  const recipe = !shelf || own ? null : (shelf.recipes.find(({ id }) => id === open) ?? sectionsOf(shelf.recipes, shelf.settings.sort, shelf.settings.reversed)[0]?.recipes[0] ?? null);
+  const draft = shelf?.drafts.find(({ id }) => id === open) ?? null;
+  const known = tagsIn(shelf?.recipes ?? []).map(({ tag }) => tag);
+  const recipe = !shelf || own || draft ? null : (shelf.recipes.find(({ id }) => id === open) ?? sectionsOf(shelf.recipes, shelf.settings.sort, shelf.settings.reversed)[0]?.recipes[0] ?? null);
 
   return (
     <div className="book">
       <Contents
         shelf={shelf}
-        open={own ?? recipe?.id ?? null}
+        open={own ?? draft?.id ?? recipe?.id ?? null}
         news={news}
         syncing={{ busy: busy === "syncing", problem: unsynced, onSync: busy === null && !going ? () => void sync() : null }}
         undoing={{ steps, onUndo: back, onRedo: forth }}
         checking={{ round, going, halted, onStart: () => void checkAll(), onStop: () => (stop.current = true), onSignIn: signIn }}
+        onNew={shelf?.journal ? begin : null}
         onOpen={turnTo}
         onSort={(change) => void onSettings(change).catch(failed)}
       />
@@ -177,7 +263,21 @@ export function App() {
           </div>
         )}
         {shelf && !shelf.journal && !own && <Choose shelf={shelf} onChoose={(journal) => void onSettings({ journal }).catch(failed)} />}
-        {shelf?.journal && !recipe && !own && <p className="blank">The {shelf.journal.name} journal has no entries on this PC yet.</p>}
+        {shelf?.journal && !recipe && !draft && !own && <p className="blank">The {shelf.journal.name} journal has no entries on this PC yet.</p>}
+        {draft && shelf && (
+          <DraftPage
+            key={draft.id}
+            draft={draft}
+            settings={shelf.settings}
+            known={known}
+            saved={saved}
+            onEdit={(to, how) => onEdit(draft.id, to, how)}
+            onFlush={() => typing.flush(draft.id)}
+            onSend={() => send(draft.id)}
+            onFine={(keys, what) => onFine(draft, keys, `${what} in ${draft.title || "the draft"}`)}
+            onSettings={onSettings}
+          />
+        )}
         {recipe && shelf && (
           <Page
             key={recipe.id}

@@ -1,6 +1,6 @@
 # Field Recipes
 
-A Windows app for the recipes Jacob keeps in a Day One journal: it shows which ones are unfinished, checks each ingredient against the directions, and will help write the rest. Electron window over a small Hono server and a React page, styled as an open field notebook.
+A Windows app for the recipes Jacob keeps in a Day One journal: it shows which ones are unfinished, checks each ingredient against the directions, and writes new ones into the journal. Electron window over a small Hono server and a React page, styled as an open field notebook.
 
 Follows the workflow standard in the user CLAUDE.md: squash merges, `/release` to cut a release, bugs fixed when found. Deviations are listed at the end.
 
@@ -26,14 +26,18 @@ npm run icon     # redraw desktop/icon.png and the favicon
 |---|---|
 | `src/shared/recipe.ts`, `check.ts` | What a recipe and a check are, for both sides |
 | `src/shared/settings.ts`, `diff.ts` | The settings and which ingredient groups are extras; what changed between two copies of a recipe |
+| `src/shared/draft.ts`, `amounts.ts`, `tags.ts` | A recipe being written, and `bodyOf`, the one place the house format is written; reading amounts; naming tags |
+| `src/shared/small.ts`, `tidy.ts` | Which corrections are small enough to go in unasked, and how a change is put in |
 | `src/shared/match.ts` | Finds each ingredient in the directions by its words alone, with no Claude |
 | `src/server/dayone.ts` | Day One's command line tool: journals, entries, sync |
 | `src/server/blocks.ts`, `parse.ts` | An entry's rich text or Markdown as lines, and those lines as a recipe |
 | `src/server/claude.ts` | Claude's check: the prompt, the call, and `settle`, which holds the answer to the recipe's own words |
+| `src/server/scribe.ts` | Claude's jobs on a draft: sorting rough notes and tidying. `holdSorted` and `holdTidied` hold the answers to his words |
+| `src/server/drafts.ts` | Drafts and their photos in `drafts/`. Nothing there is ever deleted |
 | `src/server/shelf.ts` | Joins them. Keeps `settings.json`, `synced.json` (when the two last matched), `checks.json` (what Claude found) and `fine.json` (findings Jacob marked as fine) in the home folder |
 | `src/server/snapshots.ts` | Copies of the whole journal in `snapshots/`, each entry stored once by its hash. The app takes one whenever a read finds a change |
 | `src/server/app.ts`, `serve.ts`, `main.ts` | Routes and who may ask, starting it, and running it without the window |
-| `src/client/` | `Contents.tsx` is the cover with the index, `Page.tsx` the recipe, `Snapshots.tsx` and `SettingsPage.tsx` the notebook's own pages, `SyncMark.tsx` the line to Day One, `undo.ts` the steps back, `rounds.ts` checking many recipes in one go |
+| `src/client/` | `Contents.tsx` is the cover with the index, `Page.tsx` the recipe, `Snapshots.tsx` and `SettingsPage.tsx` the notebook's own pages, `SyncMark.tsx` the line to Day One, `undo.ts` the steps back, `rounds.ts` checking many recipes in one go, `DraftPage.tsx` and `Lines.tsx` the page to write on, `typing.ts` saving as he types |
 | `src/desktop/main.ts` | The Electron window, with the server in the same process. `place.ts` remembers where it was, in `window.json` |
 | `src/server/fake-dayone.ts`, `fake-claude.ts`, `sample-recipes.ts` | Stand-ins for the tests and the demo |
 
@@ -46,7 +50,7 @@ The home folder is `%APPDATA%\FieldRecipes` for the app and `.field-recipes/` fo
 | Claude changes what consistency and grammar need, and keeps Jacob's voice: his phrasing, asides and order of steps. Compare its answer with the original word by word. Small corrections and the house format go in and are shown. Anything that rewords a sentence or restructures, such as a paragraph split into steps, waits beside the original until he accepts it | He expects changes and wants to see them, in recipes that still sound like him. A model told to fix only grammar will sometimes rewrite. Marquee's `mend` in `src/server/proofread.ts` tells a small change from a large one |
 | Claude never fills a gap. A missing amount, time or step becomes a question for Jacob | He chose this. A plausible guess in a recipe is worse than a blank |
 | Hold every answer from Claude to the recipe's text before showing it. `settle` drops words the recipe never says and any spelling fix that is more than a small repair to one word, and an answer that skips an ingredient is an error | A false "never used" costs his trust in the rest |
-| Never write over a `fine.json` that will not parse, and never change or remove a snapshot. `checks.json` can be asked for again | Nothing else knows which findings he meant to leave, and snapshots are the way back |
+| Never write over a `fine.json` that will not parse, and never change or remove a snapshot or a draft. `checks.json` can be asked for again | Nothing else knows which findings he meant to leave, and snapshots are the way back |
 | Anything he changes in the app goes through `History` in `undo.ts` | He asked for an undo he can count on |
 | An ingredient in a group of extras, or marked optional, is never a finding | He lists what is good in a dish and cooks with what he has |
 | Say the two match only when the journal's own part of a sync succeeded and nothing waits in the outbox (`outcomeOf`, `matchOf`) | He relies on that mark instead of opening Day One |
@@ -54,8 +58,11 @@ The home folder is `%APPDATA%\FieldRecipes` for the app and `.field-recipes/` fo
 | After changing the prompt or the schema, raise `VERSION` in `claude.ts` | Saved checks are filed under it, and an old answer would stand in for a new one |
 | Claude runs on the PC's own sign-in. Never pass it `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and never trust `claude auth status` | A token goes before the sign-in, so a broken one fails every call while that command still says all is well. An API key would be billed |
 | Read only the journal that holds the recipes | The others are a private diary |
-| Never sync, write or edit against Jacob's account from a session or a test. Listing the recipes journal is fine when he has asked for work that needs it. The app syncs as it opens, so `npm run dev`, `npm start` and `npm run desktop` are his to run; use the stand-ins | The journal is real, and a sync sends whatever its outbox holds |
-| This version reads. Before the app edits an existing entry, check that `@dayone/cli` is newer than 0.23.1 and test on a throwaway journal | In 0.23.1 an edited entry can keep showing its old text (DayOne-Cli issue 38, fixed after that release) |
+| A new entry gets the id its draft was given, and `send` looks for that id before it writes | Pressing twice or stopping halfway must still make one entry |
+| Drafts are the only thing the app writes to the journal. `of` marks one that finishes an existing entry, and `send` refuses it | Editing waits for a fixed `@dayone/cli`, as below |
+| Claude may not bring in a number he did not write. `isSmall` compares them as values, and a changed line with a new one is dropped | A plausible amount in a recipe is the worst kind of mistake |
+| Never sync, write or edit against Jacob's account from a session or a test. Listing the recipes journal is fine when he has asked for work that needs it. The app syncs as it opens, so `npm run dev`, `npm start` and `npm run desktop` are his to run; use the stand-ins. He has a journal called Field Recipes Test for trying real writes, and only when he has said so | The journal is real, and a sync sends whatever its outbox holds |
+| Before the app edits the words of an existing entry, check that `@dayone/cli` is newer than 0.23.1 and test on a throwaway journal | In 0.23.1 an entry with a photo keeps showing its old text when edited (DayOne-Cli issue 38, fixed after that release). Tags are safe: `entry tag` leaves the words alone, and changing them twice was tried on a real journal |
 | A sync's `ok` proves nothing. Look at `locked` and its `resources` | `dayone sync` reports success with no network (DayOne-Cli issue 93), and when another program holds the lock |
 | The server answers only this PC's own page: loopback, a local `Host`, the same origin | It has no login, and another site can point its own name at 127.0.0.1 |
 | Recipe text goes to other programs through stdin | Any program can read another's arguments |

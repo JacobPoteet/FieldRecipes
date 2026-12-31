@@ -10,6 +10,7 @@ const DRAWN = {
   again: <path d="M16 10a6 6 0 1 1-1.8-4.3L16 7.5M16 3.5v4h-4" />,
   cross: <path d="m5 5 10 10M15 5 5 15" />,
   send: <path d="M4 10h12m-5-5 5 5-5 5" />,
+  plus: <path d="M10 4v12M4 10h12" />,
   up: <path d="M10 16V4M5 9l5-5 5 5" />,
   down: <path d="M10 4v12m-5-5 5 5 5-5" />,
 } satisfies Record<string, ReactNode>;

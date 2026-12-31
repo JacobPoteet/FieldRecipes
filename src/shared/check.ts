@@ -1,3 +1,4 @@
+import type { Draft } from "./draft.ts";
 import { isExtra, itemsOf, textOf, type Recipe } from "./recipe.ts";
 import type { Settings } from "./settings.ts";
 
@@ -30,6 +31,9 @@ export type Check = {
 // `fine` holds the keys of findings Jacob meant to leave as they are.
 export type Shelved = Recipe & { check: Check | null; fine: string[] };
 
+// The marks go on to the entry, which has the same id.
+export type Drafted = Draft & { fine: string[] };
+
 export type Journal = { id: string; name: string };
 // How this PC's copy stands to Day One. `at` is when the recipes last came
 // through a sync whole. The lists hold recipes changed here that Day One does
@@ -48,6 +52,8 @@ export type Shelf = {
   // The journals to choose from, when none is called Recipes.
   choices: Journal[];
   recipes: Shelved[];
+  // Being written here, the last one touched first.
+  drafts: Drafted[];
 };
 // What went wrong, in words for the page. `claude` when signing in to Claude
 // would fix it, and `halts` when asking about another recipe would go the same.

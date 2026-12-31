@@ -1,5 +1,6 @@
 import { useDeferredValue, useRef, useState, type KeyboardEvent } from "react";
 import { openIn, type Problem, type Shelf, type Shelved } from "../shared/check.ts";
+import { recipeOfDraft } from "../shared/draft.ts";
 import { SORTS, type SettingsChange } from "../shared/settings.ts";
 import { Icon } from "./icons.tsx";
 import { uncheckedIn, type Round } from "./rounds.ts";
@@ -9,16 +10,18 @@ import { capital, dayOf, finds, missingOf, nameOf, sectionsOf } from "./words.ts
 
 type Checking = { round: Round | null; going: boolean; halted: Problem | null; onStart: () => void; onStop: () => void; onSignIn: () => void };
 type Undoing = { steps: Steps; onUndo: () => void; onRedo: () => void };
-type Props = { shelf: Shelf | null; open: string | null; news: ReadonlySet<string>; checking: Checking; syncing: Syncing; undoing: Undoing; onOpen: (to: string) => void; onSort: (change: SettingsChange) => void };
+type Props = { shelf: Shelf | null; open: string | null; news: ReadonlySet<string>; checking: Checking; syncing: Syncing; undoing: Undoing; onNew: (() => void) | null; onOpen: (to: string) => void; onSort: (change: SettingsChange) => void };
 
 // The inside of the cover: every recipe in the book, and how the book stands.
-export function Contents({ shelf, open, news, checking, syncing, undoing, onOpen, onSort }: Props) {
+export function Contents({ shelf, open, news, checking, syncing, undoing, onNew, onOpen, onSort }: Props) {
   const [wanted, setWanted] = useState("");
   const search = useDeferredValue(wanted.trim());
   const list = useRef<HTMLElement>(null);
   const recipes = shelf?.recipes ?? [];
   const { sort, reversed } = shelf?.settings ?? { sort: "status", reversed: false };
   const sections = sectionsOf(recipes.filter((recipe) => finds(recipe, search)), sort, reversed);
+
+  const drafts = (shelf?.drafts ?? []).filter((draft) => finds(recipeOfDraft(draft), search));
 
   // The arrows go through the list as if it were one.
   const step = (event: KeyboardEvent) => {
@@ -34,7 +37,13 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onOpen
   return (
     <aside className="cover">
       <header>
-        <p className="name">Field Recipes</p>
+        <div className="top">
+          <p className="name">Field Recipes</p>
+          <button type="button" className="press new-recipe" disabled={!onNew} onClick={() => onNew?.()}>
+            <Icon name="plus" />
+            New
+          </button>
+        </div>
         <dl className="form">
           <div>
             <dt>Complete</dt>
@@ -60,6 +69,23 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onOpen
       </header>
 
       <nav ref={list} onKeyDown={step} aria-label="Recipes">
+        {drafts.length > 0 && (
+          <section>
+            <h2>
+              Drafts <span>{drafts.length}</span>
+            </h2>
+            <ul>
+              {drafts.map((draft) => (
+                <li key={draft.id}>
+                  <button type="button" className="entry" aria-current={draft.id === open ? "page" : undefined} onClick={() => onOpen(draft.id)}>
+                    <span className="title">{draft.title.trim() || "New recipe"}</span>
+                    <Parts missing={recipeOfDraft(draft).missing} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {sections.map(({ label, recipes }) => (
           <section key={label}>
             {label && (
@@ -144,7 +170,6 @@ function Rounds({ unchecked, round, going, halted, onStart, onStop, onSignIn }: 
 // going by names alone is wrong too often to call out from here.
 function Aside({ recipe, waiting, refused }: { recipe: Shelved; waiting: boolean; refused: boolean }) {
   const findings = recipe.check?.by === "claude" ? openIn(recipe).length : 0;
-  const needs = `Needs ${missingOf(recipe)}`;
   return (
     <>
       {(waiting || refused) && (
@@ -157,13 +182,18 @@ function Aside({ recipe, waiting, refused }: { recipe: Shelved; waiting: boolean
           {findings}
         </span>
       )}
-      {recipe.missing.length > 0 && (
-        <span className="parts" role="img" aria-label={needs} title={needs}>
-          {(["ingredients", "directions", "photo"] as const).map((part) => (
-            <span key={part} className={recipe.missing.includes(part) ? undefined : "has"} />
-          ))}
-        </span>
-      )}
+      <Parts missing={recipe.missing} />
     </>
+  );
+}
+
+function Parts({ missing }: Pick<Shelved, "missing">) {
+  const needs = `Needs ${missingOf({ missing })}`;
+  return missing.length === 0 ? null : (
+    <span className="parts" role="img" aria-label={needs} title={needs}>
+      {(["ingredients", "directions", "photo"] as const).map((part) => (
+        <span key={part} className={missing.includes(part) ? undefined : "has"} />
+      ))}
+    </span>
   );
 }
