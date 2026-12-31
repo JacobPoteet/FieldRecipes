@@ -25,8 +25,8 @@ else void app.whenReady().then(run);
 
 async function run(): Promise<void> {
   Menu.setApplicationMenu(null);
-  // The page asks for nothing a browser would ask leave for.
-  session.defaultSession.setPermissionRequestHandler((_page, _permission, answer) => answer(false));
+  // The page asks leave for one thing: keeping the screen on while he cooks.
+  session.defaultSession.setPermissionRequestHandler((_page, permission, answer) => answer((permission as string) === "screen-wake-lock"));
 
   let url: string;
   try {

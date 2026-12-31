@@ -4,7 +4,7 @@ import { isMeasure } from "./match.ts";
 
 // How an ingredient's amount is written: 2, 1.5, 1/2, 1 3/4, 1-3/4, 1¾ or 2-3.
 const FRACTION = String.raw`\d+\s*[/⁄]\s*\d+|[¼½¾⅐-⅞]`;
-const NUMBER = String.raw`(?:\d+(?:[ -]|(?=[¼½¾⅐-⅞])))?(?:${FRACTION})|\d+(?:[.,]\d+)?`;
+export const NUMBER = String.raw`(?:\d+(?:[ -]|(?=[¼½¾⅐-⅞])))?(?:${FRACTION})|\d+(?:[.,]\d+)?`;
 const AMOUNT = new RegExp(String.raw`^(?:${NUMBER})(?:\s*(?:-|–|to)\s*(?:${NUMBER}))?(?![\d%/-])`);
 
 // How many letters of an ingredient are the amount it opens with.

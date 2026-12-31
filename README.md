@@ -12,6 +12,7 @@ I keep my recipes in [Day One](https://dayoneapp.com), so I can read them on my 
 
 - **New recipes** start as rough notes, typed or pasted. Claude sorts them into place and tidies them: small fixes go in and are shown, a rewording waits for you to take it, and a missing time or amount comes back as a question. Then the recipe goes to Day One with its photo and tags.
 - **Unfinished recipes** get finished by interview. Claude asks a few short questions at a time and works your answers in, in your words. A finished one waits in the app until Day One's tool can change an entry safely.
+- **Cooking view** fills the window with large text, ticks off ingredients and steps, and scales the amounts from half to three times. The recipe itself never changes, and the screen stays on.
 - **The index** sorts by status, date, name or where a recipe is from, filters by tag, and marks what each recipe lacks.
 - **Hashtags** say whose recipe it is: mom's, a website's, a book's or yours. Tag one on its page, or go through the untagged ones with the number keys.
 - **The check** goes both ways. It circles an ingredient the directions never use, and underlines a food the directions call for that the list lacks.

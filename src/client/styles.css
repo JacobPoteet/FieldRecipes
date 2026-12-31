@@ -603,6 +603,19 @@ progress::-webkit-progress-value {
   text-wrap: balance;
 }
 
+.titles {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--square);
+}
+
+.titles .press {
+  flex: none;
+  margin-top: 6px;
+  background: var(--paper);
+}
+
 .page h1.untitled {
   color: var(--faded);
 }
@@ -886,6 +899,150 @@ mark {
 
 .notes li + li {
   margin-top: var(--square);
+}
+
+/* Cooking from one. The squares grow, and everything on them does too. */
+
+.book.cooking {
+  --square: 36px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 25px;
+  line-height: var(--square);
+}
+
+.book.cooking::before,
+.book.cooking::after {
+  display: none;
+}
+
+.cooking .page {
+  border-radius: 14px;
+}
+
+.page .cook {
+  max-width: 1560px;
+  margin: 0 auto;
+}
+
+.cook .bar {
+  height: var(--square);
+  margin-bottom: var(--square);
+}
+
+.cook .bar p {
+  color: var(--faded);
+  font: 400 18px / var(--square) var(--printed);
+}
+
+.cook .press {
+  padding: 5px 16px;
+  font-size: 18px;
+}
+
+.cook .fine {
+  font-size: 18px;
+}
+
+.scales {
+  display: flex;
+}
+
+.scales .press {
+  min-width: 56px;
+  text-align: center;
+}
+
+.scales .press + .press {
+  margin-left: -1.5px;
+}
+
+.scales .press:not(:first-child) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.scales .press:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.scales .press[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.page .cook h1 {
+  font-size: 52px;
+  margin-bottom: 0;
+}
+
+.cook .yields {
+  color: var(--faded);
+}
+
+.cook .columns {
+  margin-top: var(--square);
+}
+
+.page .cook h2 {
+  font-size: 26px;
+}
+
+.page .cook h3 {
+  font-size: 22px;
+}
+
+.ticks {
+  display: flex;
+  gap: 14px;
+  width: 100%;
+}
+
+.ticks[aria-checked="true"] {
+  color: var(--faded);
+  text-decoration: line-through 1.5px;
+}
+
+/* A box to tick on the printed form */
+.box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.box .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.cook .steps li {
+  padding-left: calc(var(--square) * 1.25);
+}
+
+.cook .steps li::before {
+  font-size: 25px;
+  color: var(--faded);
+}
+
+.cook .steps .next::before {
+  color: var(--paper);
+  background: var(--ink);
+  left: -10px;
+  width: 36px;
+  border-radius: 3px;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .cook .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Writing one. Fields have no boxes: the page is what is written on. */

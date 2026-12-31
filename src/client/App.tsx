@@ -5,6 +5,7 @@ import type { SettingsChange } from "../shared/settings.ts";
 import { tagsIn } from "../shared/tags.ts";
 import { api, problemOf } from "./api.ts";
 import { Contents } from "./Contents.tsx";
+import { Cook, START, type Cooking } from "./Cook.tsx";
 import { DraftPage, type How } from "./DraftPage.tsx";
 import { Page } from "./Page.tsx";
 import { goRound, uncheckedIn, type Round } from "./rounds.ts";
@@ -45,6 +46,10 @@ export function App() {
   const [saved, setSaved] = useState(true);
   // When a tag was last changed, until the sync that sends it.
   const [tagged, setTagged] = useState<number | null>(null);
+  // The recipe he is cooking, and how far along each one is until the app closes.
+  const [atStove, setAtStove] = useState<string | null>(null);
+  const [cooked, setCooked] = useState<Record<string, Cooking>>({});
+  const leave = useCallback(() => setAtStove(null), []);
   const stop = useRef(false);
   const page = useRef<HTMLElement>(null);
   // When the shelf was last asked for, and how often something on it changed
@@ -283,6 +288,15 @@ export function App() {
   const known = tagsIn(shelf?.recipes ?? []).map(({ tag }) => tag);
   const recipe = !shelf || own || draft ? null : (shelf.recipes.find(({ id }) => id === open) ?? sectionsOf(shelf.recipes, shelf.settings)[0]?.recipes[0] ?? null);
 
+  if (recipe && recipe.id === atStove) {
+    return (
+      <div className="book cooking">
+        <main className="page">
+          <Cook recipe={recipe} cooking={cooked[recipe.id] ?? START} onCooking={(cooking) => setCooked({ ...cooked, [recipe.id]: cooking })} onDone={leave} />
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="book">
       <Contents
@@ -331,6 +345,7 @@ export function App() {
             onFine={(keys, what) => onFine(recipe, keys, `${what} in ${nameOf(recipe)}`)}
             onSettings={onSettings}
             finishing={unfinished(recipe) || shelf.drafts.some(({ of }) => of === recipe.id) ? { begun: shelf.drafts.some(({ of }) => of === recipe.id), onFinish: () => finish(recipe) } : null}
+            onCook={recipe.steps.length > 0 ? () => setAtStove(recipe.id) : null}
             tagging={{ known, onTags: (tags, label) => onTags(recipe, tags, `${label} on ${nameOf(recipe)}`) }}
           />
         )}
