@@ -12,6 +12,8 @@ I keep my recipes in [Day One](https://dayoneapp.com), so I can read them on my 
 
 - **The index** files each recipe under what it lacks: nothing written yet, half written, needs a photo, or complete.
 - **The check** goes both ways. It circles an ingredient the directions never use, and underlines a food the directions call for that the list lacks.
+- **Spelling slips** get a red pencil too. Claude marks the word and what it should be, and leaves the way you write alone.
+- **Meant it that way?** Mark a finding as fine and it stays quiet, even after you edit the recipe.
 - **Point at an ingredient** and the words that use it light up in the directions.
 
 This version only reads. It never changes an entry, and it opens one journal: the one called Recipes, or the one you pick.
@@ -34,7 +36,7 @@ cd FieldRecipes
 powershell -ExecutionPolicy Bypass -File tools/install-local.ps1 -Launch
 ```
 
-The check works by name alone out of the box. For the closer reading, install [Claude Code](https://claude.com/claude-code) and sign in. Each check sends that recipe's title, ingredients and directions to Claude, on your own subscription, when you press the button.
+The check works by name alone out of the box. For the closer reading, install [Claude Code](https://claude.com/claude-code) and sign in. You can check one recipe or all of them. A check sends that recipe's title, ingredients, directions and notes to Claude, on your own subscription, and only when you press a button. The app saves what it finds and asks again only when the recipe changes.
 
 ## Try it without Day One
 
@@ -47,6 +49,6 @@ Open http://127.0.0.1:5183 for a notebook of sample recipes.
 
 ## Where things are
 
-Your recipes stay in Day One. The app keeps your choice of journal and Claude's findings in `%APPDATA%\FieldRecipes`.
+Your recipes stay in Day One. The app keeps your choice of journal, Claude's findings and the ones you marked as fine in `%APPDATA%\FieldRecipes`.
 
 MIT licensed. Not affiliated with Day One, Automattic or Field Notes.

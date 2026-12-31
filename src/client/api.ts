@@ -1,12 +1,12 @@
 import type { Check, Problem, Shelf } from "../shared/check.ts";
 
-// An error the server put into words, with what would fix it.
+// What the server said went wrong.
 export class ApiError extends Error {
-  readonly fix: Problem["fix"];
+  readonly problem: Problem;
 
-  constructor({ error, fix }: Problem) {
-    super(error);
-    this.fix = fix;
+  constructor(problem: Problem) {
+    super(problem.error);
+    this.problem = problem;
   }
 }
 
@@ -27,7 +27,9 @@ export const api = {
   sync: () => ask<Shelf>("/api/sync", {}),
   choose: (id: string) => ask<Shelf>("/api/journal", { id }),
   check: (id: string) => ask<Check>("/api/check", { id }),
+  // With no key, every finding shows again.
+  fine: (id: string, key: string | null) => ask<string[]>("/api/fine", { id, key }),
   signIn: () => ask<object>("/api/claude/sign-in", {}),
 };
 
-export const problemOf = (error: unknown): Problem => (error instanceof ApiError ? { error: error.message, ...(error.fix && { fix: error.fix }) } : { error: "Something went wrong. Try again." });
+export const problemOf = (error: unknown): Problem => (error instanceof ApiError ? error.problem : { error: "Something went wrong. Try again." });

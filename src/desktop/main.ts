@@ -1,6 +1,7 @@
-import { app, BrowserWindow, dialog, Menu, session, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, screen, session, shell } from "electron";
 import { join, resolve } from "node:path";
 import { start } from "../server/serve.ts";
+import { loadPlace, placeOn, savePlace } from "./place.ts";
 
 // The Windows app: the server in this process, on a port of its own that only
 // this PC can reach, and the notebook in a window. Bundled to
@@ -35,9 +36,10 @@ async function run(): Promise<void> {
     return app.quit();
   }
 
+  const file = join(home, "window.json");
+  const saved = loadPlace(file);
   window = new BrowserWindow({
-    width: 1360,
-    height: 900,
+    ...placeOn(saved, screen.getAllDisplays().map((display) => display.workArea)),
     minWidth: 480,
     minHeight: 480,
     show: false,
@@ -47,7 +49,12 @@ async function run(): Promise<void> {
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   const win = window;
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    if (saved?.maximized) win.maximize();
+    win.show();
+  });
+  // Its size before it filled the screen, so that it has one to go back to.
+  win.on("close", () => savePlace(file, { ...win.getNormalBounds(), maximized: win.isMaximized() }));
   win.on("closed", () => {
     window = null;
   });

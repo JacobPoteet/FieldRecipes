@@ -11,14 +11,17 @@ import { recipeOf } from "./parse.ts";
 import { replaceFile } from "./replace-file.ts";
 
 // The recipes and what is known of each. Day One holds the recipes; the only
-// things kept here, in `home`, are which journal they are in (settings.json)
-// and what Claude found (checks.json), which it can always find again.
+// things kept here, in `home`, are which journal they are in (settings.json),
+// what Claude found (checks.json), which it can always find again, and the
+// findings marked as fine (fine.json), which nobody can.
 
 const JOURNAL = "recipes";
 
 const settings = z.object({ journal: z.string().nullable() });
 const use = z.object({ step: z.number(), at: z.number(), end: z.number() });
-const checks = z.record(z.string(), z.object({ by: z.literal("claude"), at: z.number(), uses: z.array(z.array(use)), unlisted: z.array(use.extend({ name: z.string() })) }));
+const slip = z.object({ part: z.enum(["title", "item", "step", "note"]), place: z.number(), at: z.number(), end: z.number(), fix: z.string() });
+const checks = z.record(z.string(), z.object({ by: z.literal("claude"), at: z.number(), uses: z.array(z.array(use)), unlisted: z.array(use.extend({ name: z.string() })), slips: z.array(slip) }));
+const fine = z.record(z.string(), z.array(z.string()));
 
 export class ShelfError extends Error {}
 
@@ -31,6 +34,7 @@ export class Shelves {
   #checks: Promise<Record<string, Check>> | null = null;
   // Writes run one after another, each with everything known by then.
   #writes: Promise<void> = Promise.resolve();
+  #marks: Promise<unknown> = Promise.resolve();
   // Checks under way, so a second press waits for the first.
   #checking = new Map<string, Promise<Check>>();
 
@@ -45,9 +49,9 @@ export class Shelves {
   async shelf(): Promise<Shelf> {
     const { journal, choices } = await this.#journal();
     if (!journal) return { journal, choices, recipes: [] };
-    const known = await this.#known();
+    const [known, fine] = [await this.#known(), (await this.#fine()) ?? {}];
     const recipes = (await this.#dayone.entries(journal.id)).map(recipeOf);
-    return { journal, choices, recipes: recipes.map((recipe): Shelved => ({ ...recipe, check: checkable(recipe) ? (known[keyOf(recipe)] ?? byName(recipe)) : null })) };
+    return { journal, choices, recipes: recipes.map((recipe): Shelved => ({ ...recipe, check: checkable(recipe) ? (known[keyOf(recipe)] ?? byName(recipe)) : null, fine: fine[recipe.id] ?? [] })) };
   }
 
   async sync(): Promise<Shelf> {
@@ -71,6 +75,21 @@ export class Shelves {
     const running = this.#checking.get(key) ?? this.#ask(key, recipe);
     this.#checking.set(key, running);
     return running;
+  }
+
+  // Marks a finding as fine, or with no key goes back to showing them all. One
+  // after another, since each reads the file it then writes.
+  mark(id: string, key: string | null): Promise<string[]> {
+    const marked = this.#marks.then(async () => {
+      const all = await this.#fine();
+      if (!all) throw new ShelfError(`${join(this.#home, "fine.json")} cannot be read, so nothing was marked. Repair or delete that file.`);
+      const { [id]: before = [], ...others } = all;
+      const after = key === null ? [] : [...new Set([...before, key])];
+      await this.#save("fine.json", after.length > 0 ? { ...others, [id]: after } : others);
+      return after;
+    });
+    this.#marks = marked.catch(() => undefined);
+    return marked;
   }
 
   signIn(): Promise<void> {
@@ -104,6 +123,16 @@ export class Shelves {
     return this.#checks;
   }
 
+  // Null for a file that is there and makes no sense, which is never written
+  // over: it may hold every mark but one.
+  async #fine(): Promise<Record<string, string[]> | null> {
+    try {
+      return fine.parse(JSON.parse(await readFile(join(this.#home, "fine.json"), "utf8")));
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? {} : null;
+    }
+  }
+
   async #load(name: string): Promise<unknown> {
     try {
       return JSON.parse(await readFile(join(this.#home, name), "utf8"));
@@ -125,10 +154,10 @@ export class Shelves {
 
 const checkable = (recipe: Recipe) => itemsOf(recipe).length > 0 && recipe.steps.length > 0;
 
-export const byName = (recipe: Recipe): Check => ({ by: "name", at: null, uses: findByName(recipe).map((uses) => uses.map(({ step, at, end }) => ({ step, at, end }))), unlisted: [] });
+export const byName = (recipe: Recipe): Check => ({ by: "name", at: null, uses: findByName(recipe).map((uses) => uses.map(({ step, at, end }) => ({ step, at, end }))), unlisted: [], slips: [] });
 
 // Filed under the words Claude read, so an edited recipe is asked about again
 // and a new photo or tag is not.
 function keyOf(recipe: Recipe): string {
-  return createHash("sha256").update(JSON.stringify([VERSION, recipe.title, recipe.groups, recipe.steps.map(textOf)])).digest("hex").slice(0, 32);
+  return createHash("sha256").update(JSON.stringify([VERSION, recipe.title, recipe.groups, recipe.steps.map(textOf), recipe.notes.map(textOf)])).digest("hex").slice(0, 32);
 }

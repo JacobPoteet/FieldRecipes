@@ -92,13 +92,34 @@ describe("a check", () => {
   test("offers a sign-in when that is what it needs", async () => {
     writeFileSync(join(home, "signed-out"), "");
     const answer = await post("/api/check", { id: "tomato-soup" });
-    expect(await answer.json()).toEqual({ error: "Claude is signed out on this PC.", fix: "claude" });
+    expect(await answer.json()).toEqual({ error: "Claude is signed out on this PC.", fix: "claude", halts: true });
   });
 
   test("needs both halves of a recipe", async () => {
     expect((await post("/api/check", { id: "bean-chili" })).status).toBe(409);
     expect((await post("/api/check", { id: "nobody" })).status).toBe(409);
     expect((await post("/api/check", {})).status).toBe(400);
+  });
+});
+
+describe("a finding marked as fine", () => {
+  const fineOf = async () => ((await (await get("/api/shelf")).json()) as Shelf).recipes[0]!.fine;
+
+  test("is kept, once, until they are all shown again", async () => {
+    const one = app();
+    await Promise.all(["unused:a", "unused:b", "unused:a"].map((key) => post("/api/fine", { id: "tomato-soup", key }, one)));
+    await post("/api/fine", { id: "oat-bars", key: "unused:c" }, one);
+    expect(await fineOf()).toEqual(["unused:a", "unused:b"]);
+    expect(await (await post("/api/fine", { id: "tomato-soup", key: null })).json()).toEqual([]);
+    expect(await fineOf()).toEqual([]);
+    expect(JSON.parse(readFileSync(join(home, "fine.json"), "utf8"))).toEqual({ "oat-bars": ["unused:c"] });
+  });
+
+  test("never writes over a file it cannot read", async () => {
+    writeFileSync(join(home, "fine.json"), "{ half");
+    expect(await fineOf()).toEqual([]);
+    expect((await post("/api/fine", { id: "tomato-soup", key: "unused:a" })).status).toBe(409);
+    expect(readFileSync(join(home, "fine.json"), "utf8")).toBe("{ half");
   });
 });
 

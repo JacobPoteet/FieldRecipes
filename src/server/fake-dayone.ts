@@ -21,11 +21,11 @@ switch (args.slice(0, 2).join(" ")) {
   }
   case "list entries": {
     if (flag("--journal-id") !== "recipes") stop("only the recipes may be read");
-    // Two to a page whatever is asked, so that paging is always at work.
+    // Four to a page whatever is asked, so that paging is always at work.
     const from = Number(flag("--cursor") ?? 0);
-    const more = from + 2 < SAMPLES.length;
-    const items = SAMPLES.slice(from, from + 2).map(({ id, date, tags, photos, body }) => ({ id, date: Date.parse(date), timeZone: "America/New_York", tags, moments: Array.from({ length: photos }, (_, i) => ({ id: `${id}-${i}`, type: "image" })), body, richTextJSON: null }));
-    say({ ok: true, count: items.length, has_more: more, next_cursor: more ? String(from + 2) : null, items });
+    const more = from + 4 < SAMPLES.length;
+    const items = SAMPLES.slice(from, from + 4).map(({ id, date, tags, photos, body }) => ({ id, date: Date.parse(date), timeZone: "America/New_York", tags, moments: Array.from({ length: photos }, (_, i) => ({ id: `${id}-${i}`, type: "image" })), body, richTextJSON: null }));
+    say({ ok: true, count: items.length, has_more: more, next_cursor: more ? String(from + 4) : null, items });
     break;
   }
   case "sync": {

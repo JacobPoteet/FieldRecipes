@@ -9,7 +9,7 @@ test("marks cut a line across its own bold", () => {
 });
 
 test("a mark of no width marks nothing", () => {
-  expect(piecesOf([{ text: "Mix." }], [{ at: 0, end: 0, kind: "lit" }])).toEqual([{ text: "Mix.", lit: false, unlisted: false }]);
+  expect(piecesOf([{ text: "Mix." }], [{ at: 0, end: 0, kind: "lit" }])).toEqual([{ text: "Mix.", lit: false, unlisted: false, slip: false, fix: null }]);
 });
 
 test("the day is the one where it was written, and an odd zone is no trouble", () => {
@@ -25,4 +25,9 @@ test("search looks in titles, tags and ingredients, accents or not", () => {
 
 test("what is missing reads as a list", () => {
   expect(missingOf({ missing: ["ingredients", "directions", "photo"] })).toBe("ingredients, directions, and a photo");
+});
+
+test("a slip's fix comes once, at its end, however it is cut", () => {
+  const pieces = piecesOf([{ text: "Si" }, { text: "mer", bold: true }, { text: " it" }], [{ at: 0, end: 5, kind: "slip", fix: "Simmer" }, { at: 3, end: 8, kind: "lit" }]);
+  expect(pieces.map(({ text, slip, fix }) => [text, slip, fix])).toEqual([["Si", true, null], ["m", true, null], ["er", true, "Simmer"], [" it", false, null]]);
 });
