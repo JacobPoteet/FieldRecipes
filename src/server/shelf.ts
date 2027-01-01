@@ -33,10 +33,12 @@ const fine = z.record(z.string(), z.array(z.string()));
 
 export class ShelfError extends Error {}
 
-type Options = { home: string; dayone?: DayOne; claude?: Claude };
+// `onFault` hears of an error the page is not told of.
+type Options = { home: string; dayone?: DayOne; claude?: Claude; onFault?: (kind: "snapshot" | "tool", error: unknown) => void };
 
 export class Shelves {
   #home: string;
+  #onFault: NonNullable<Options["onFault"]>;
   #dayone: DayOne;
   #claude: Claude;
   #snapshots: Snapshots;
@@ -51,7 +53,8 @@ export class Shelves {
   // Checks under way, so a second press waits for the first.
   #checking = new Map<string, Promise<Check>>();
 
-  constructor({ home, dayone = new DayOne(), claude = new Claude() }: Options) {
+  constructor({ home, dayone = new DayOne(), claude = new Claude(), onFault = () => undefined }: Options) {
+    this.#onFault = onFault;
     this.#home = home;
     this.#dayone = dayone;
     this.#claude = claude;
@@ -68,7 +71,10 @@ export class Shelves {
     if (!journal) return { settings: chosen, sync: { at: null, waiting: [], refused: [], known: false }, news, journal, choices, recipes: [], drafts: (await this.#drafts.list()).map((draft) => ({ ...draft, fine: [] })) };
     const entries = await this.#dayone.entries(journal.id);
     // The recipes still show when a snapshot cannot be written.
-    await this.#snapshots.take(entries, { by: "app" }).catch((error: unknown) => console.error("snapshot", error));
+    await this.#snapshots.take(entries, { by: "app" }).catch((error: unknown) => {
+      console.error("snapshot", error);
+      this.#onFault("snapshot", error);
+    });
     const [sync, known, fine] = [await this.#sync(journal.id), await this.#known(), (await this.#fine()) ?? {}];
     const recipes = entries.map((entry) => recipeOf(entry, chosen.extras));
     const there = new Set(entries.map(({ id }) => id));
@@ -107,7 +113,8 @@ export class Shelves {
     const at = last?.journal === journal ? last.at : null;
     try {
       return { at, ...(await this.#dayone.queued(journal)), known: true };
-    } catch {
+    } catch (error) {
+      this.#onFault("tool", error);
       return { at, waiting: [], refused: [], known: false };
     }
   }

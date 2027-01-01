@@ -59,4 +59,6 @@ Open http://127.0.0.1:5183 for a notebook of sample recipes.
 
 Your recipes stay in Day One. The app keeps your drafts, settings, snapshots, Claude's findings and the ones you marked as fine in `%APPDATA%\FieldRecipes`. Snapshots hold the words of your recipes, not the photos.
 
+When the app, Day One's tool or Claude Code breaks, the app notes it in `faults.json` there. It sends nothing anywhere unless you add `FIELD_RECIPES_REPORT_TOKEN` to a `.env` file in that folder, which is for whoever maintains the app: a GitHub token that may write issues on this repository. An issue holds the type of error, the line of code, the tool's version and a count, and never your recipes.
+
 MIT licensed. Not affiliated with Day One, Automattic or Field Notes.

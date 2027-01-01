@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, Menu, screen, session, shell } from "electron";
 import { join, resolve } from "node:path";
-import { start } from "../server/serve.ts";
+import { faultsIn, start } from "../server/serve.ts";
 import { loadPlace, placeOn, savePlace } from "./place.ts";
 
 // The Windows app: the server in this process, on a port of its own that only
@@ -16,6 +16,17 @@ app.setPath("userData", join(home, "app"));
 // Windows keeps one icon per ID, and a run from a checkout has Electron's.
 app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`);
 
+const faults = faultsIn(home);
+// Electron's own answer to the first is this box, which a listener takes the
+// place of. It only warns about the second, in a console nobody sees.
+process.on("uncaughtException", (error) => {
+  void faults.note({ kind: "app", error });
+  dialog.showErrorBox("Field Recipes hit a problem", error.message);
+});
+process.on("unhandledRejection", (reason) => {
+  if (reason instanceof Error) void faults.note({ kind: "app", error: reason });
+});
+
 let window: BrowserWindow | null = null;
 
 // Not a top-level await: Electron fires `ready` only after the main module has
@@ -30,8 +41,9 @@ async function run(): Promise<void> {
 
   let url: string;
   try {
-    ({ url } = await start({ home, port: 0 }));
+    ({ url } = await start({ home, port: 0, faults }));
   } catch (error) {
+    if (error instanceof Error) await faults.note({ kind: "app", error });
     dialog.showErrorBox("Field Recipes could not start", error instanceof Error ? error.message : String(error));
     return app.quit();
   }
@@ -57,6 +69,13 @@ async function run(): Promise<void> {
   win.on("close", () => savePlace(file, { ...win.getNormalBounds(), maximized: win.isMaximized() }));
   win.on("closed", () => {
     window = null;
+  });
+
+  // A crashed page loads again instead of leaving a blank window.
+  win.webContents.on("render-process-gone", (_event, { reason }) => {
+    if (reason === "clean-exit") return;
+    if (reason !== "killed") void faults.note({ kind: "window", error: { name: "PageGone", message: `The page went away: ${reason}` } });
+    setTimeout(() => !win.isDestroyed() && win.webContents.reload(), 1000);
   });
 
   // The window never leaves the notebook. A web link opens in the browser.

@@ -8,6 +8,7 @@ import { settingsChange } from "../shared/settings.ts";
 import { ClaudeError } from "./claude.ts";
 import { DayOneError } from "./dayone.ts";
 import { DraftError, PHOTO_MOST } from "./drafts.ts";
+import { pageReport, type Faults } from "./faults.ts";
 import { ShelfError, type Shelves } from "./shelf.ts";
 import { SnapshotError } from "./snapshots.ts";
 
@@ -22,7 +23,7 @@ const snapshot = z.string().regex(/^\d{15}-[0-9a-f]{4}$/);
 const compare = z.strictObject({ from: snapshot, to: snapshot });
 
 // `client` is the built page's folder, or null in dev, where Vite serves it.
-export function createApp(shelves: Shelves, client: string | null): Hono {
+export function createApp(shelves: Shelves, client: string | null, faults?: Faults): Hono {
   const app = new Hono();
 
   // The journal is private and there is no login, so only this PC's own page
@@ -88,14 +89,21 @@ export function createApp(shelves: Shelves, client: string | null): Hono {
     await shelves.signIn();
     return c.json({});
   });
+  app.post("/api/faults", async (c) => {
+    const { kind, ...error } = pageReport.parse(await c.req.json());
+    void faults?.note({ kind, error, fromPage: true });
+    return c.body(null, 204);
+  });
   app.all("/api/*", (c) => c.json<Problem>({ error: "There is nothing here." }, 404));
 
   app.onError((error, c) => {
+    if ((error instanceof ClaudeError || error instanceof DayOneError) && error.broke) void faults?.note({ kind: "tool", error, broke: error.broke });
     if (error instanceof ClaudeError) return c.json<Problem>({ error: error.message, ...(error.signedOut && { fix: "claude" as const }), ...(error.halts && { halts: true as const }) }, 502);
     if (error instanceof DayOneError) return c.json<Problem>({ error: error.message }, 502);
     if (error instanceof ShelfError || error instanceof SnapshotError || error instanceof DraftError) return c.json<Problem>({ error: error.message }, 409);
     if (error instanceof z.ZodError || error instanceof SyntaxError) return c.json<Problem>({ error: "That request made no sense." }, 400);
     console.error(error);
+    void faults?.note({ kind: "route", error });
     return c.json<Problem>({ error: "Something went wrong in Field Recipes. Try again." }, 500);
   });
 

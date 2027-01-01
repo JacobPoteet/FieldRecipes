@@ -3,6 +3,7 @@ import type { RecipeDiff } from "../shared/diff.ts";
 import type { Answered, Draft, Fields } from "../shared/draft.ts";
 import type { Settings, SettingsChange } from "../shared/settings.ts";
 import type { Tidied } from "../shared/tidy.ts";
+import { reportFault } from "./faults.ts";
 
 // What the server said went wrong.
 export class ApiError extends Error {
@@ -49,4 +50,9 @@ export const api = {
   signIn: () => ask<object>("/api/claude/sign-in", {}),
 };
 
-export const problemOf = (error: unknown): Problem => (error instanceof ApiError ? error.problem : { error: "Something went wrong. Try again." });
+// Anything the server did not say is a slip on this page.
+export function problemOf(error: unknown): Problem {
+  if (error instanceof ApiError) return error.problem;
+  reportFault("action", error);
+  return { error: "Something went wrong. Try again." };
+}

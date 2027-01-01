@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.env
 
 # A run from a checkout keeps its settings and saved checks here
 .field-recipes/

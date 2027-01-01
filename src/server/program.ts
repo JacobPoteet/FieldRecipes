@@ -21,6 +21,13 @@ const isScript = (program: string) => /\.[cm]?[jt]s$/.test(program);
 const runs = (program: string, args: string[]): [string, string[]] => (isScript(program) ? [process.execPath, [program, ...args]] : [program, args]);
 const envOf = (program: string, env: Env): NodeJS.ProcessEnv => (isScript(program) ? { ...env, ELECTRON_RUN_AS_NODE: "1" } : env) as NodeJS.ProcessEnv;
 
+// A tool's version, when it gives one. Never more than digits and dots.
+export async function versionOf(program: string | null, env: Env): Promise<string | null> {
+  if (!program) return null;
+  const { stdout } = await launch(program, ["--version"], env, { timeout: 10_000 });
+  return /\b\d+\.\d+\.\d+\b/.exec(stdout)?.[0] ?? null;
+}
+
 // Always answers. What went wrong is the caller's to put into words.
 export function launch(program: string, args: string[], env: Env, { input, timeout, cwd }: Options): Promise<Ran> {
   return new Promise((resolve) => {
