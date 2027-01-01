@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { z } from "zod";
 import type { Journal } from "../shared/check.ts";
+import type { Broke } from "../shared/faults.ts";
 import type { RawEntry } from "./parse.ts";
 import { launch, passEnv, type Env, type Ran } from "./program.ts";
 
@@ -9,8 +10,17 @@ import { launch, passEnv, type Env, type Ran } from "./program.ts";
 // the encryption key, so Field Recipes never sees either. Listing reads the copy on this
 // PC and touches no network; only `sync` does.
 
-// An error in words for the page.
-export class DayOneError extends Error {}
+// An error in words for the page. `broke` when the tool let the app down in a
+// way he cannot put right, such as an answer in a new shape: those are kept and
+// filed (faults.ts). No sign-in, no network and no tool are his to see to.
+export class DayOneError extends Error {
+  readonly broke: Broke | null;
+
+  constructor(message: string, broke: Omit<Broke, "tool"> | null = null) {
+    super(message);
+    this.broke = broke && { tool: "Day One", ...broke };
+  }
+}
 
 const MISSING = "Day One’s command line tool is not on this PC. Install it with npm install -g @dayone/cli, then run dayone setup.";
 const SIGNED_OUT = "Day One is signed out on this PC. Run dayone setup in a terminal.";
@@ -62,7 +72,7 @@ export class DayOne {
   }
 
   async journals(): Promise<Journal[]> {
-    const { items } = read(journals, await this.#run(["list", "journals"]));
+    const { items } = read("list journals", journals, await this.#run(["list", "journals"]));
     const named = items.flatMap(({ id, name }) => (name?.trim() ? [{ id, name: name.trim() }] : []));
     if (named.length === 0) throw new DayOneError(EMPTY);
     return named;
@@ -75,7 +85,7 @@ export class DayOne {
     for (;;) {
       const args = ["list", "entries", "--journal-id", journal, "--sort", "desc", "--sort-method", "entryDate", "--limit", String(PAGE), "--fields", "id,date,timeZone,tags,moments,body,richTextJSON"];
       if (cursor) args.push("--cursor", cursor);
-      const page: z.infer<typeof listed> = read(listed, await this.#run(args));
+      const page: z.infer<typeof listed> = read("list entries", listed, await this.#run(args));
       for (const { id, date, timeZone, tags, moments, body, richTextJSON } of page.items) {
         all.push({ id, at: date, zone: timeZone ?? null, tags: tags ?? [], photos: (moments ?? []).filter(({ type }) => /photo|image/i.test(type ?? "")).length, body, richTextJSON });
       }
@@ -99,7 +109,7 @@ export class DayOne {
       const went = outcomeOf(await this.#run(["sync"], SYNC_MS), journal);
       if (went === "done") return;
       if (went === "offline") throw new DayOneError("Day One could not be reached.");
-      if (went === "skipped") throw new DayOneError("Day One left the recipes out of that sync.");
+      if (went === "skipped") throw new DayOneError("Day One left the recipes out of that sync.", { command: "sync", trouble: "recipes left out of the sync", detail: "" });
       // Another program is syncing, and this one did nothing.
       if (tries === BUSY_TRIES) throw new DayOneError("Another program is syncing Day One. Try again soon.");
       await new Promise((resolve) => setTimeout(resolve, this.#wait));
@@ -111,26 +121,26 @@ export class DayOne {
   async write({ id, journal, at, zone, tags, body, photo }: NewEntry): Promise<void> {
     const args = ["entry", "write", "--journal-id", journal, "--entry-id", id, "--date", new Date(at).toISOString(), "--time-zone", zone, ...tags.map((tag) => `--tag=${tag}`), "--body-stdin"];
     if (photo) args.push("--attach", photo, "--attach-type", "image");
-    read(z.object({ ok: z.literal(true), entry_id: z.literal(id) }), await this.#run(args, WRITE_MS, body));
+    read("entry write", z.object({ ok: z.literal(true), entry_id: z.literal(id) }), await this.#run(args, WRITE_MS, body));
   }
 
   // Changes an entry's tags and nothing else about it. Unlike changing its
   // words, this is safe in 0.23.1.
   async tag(journal: string, id: string, add: readonly string[], remove: readonly string[]): Promise<void> {
     const args = ["entry", "tag", "--entry-id", id, "--journal-id", journal, ...add.map((tag) => `--add=${tag}`), ...remove.map((tag) => `--remove=${tag}`)];
-    read(z.object({ ok: z.literal(true) }), await this.#run(args));
+    read("entry tag", z.object({ ok: z.literal(true) }), await this.#run(args));
   }
 
   // Puts what Day One turned down back in line for the next sync.
   async retry(journal: string): Promise<void> {
-    const { items } = read(outbox, await this.#run(["outbox", "list"]));
+    const { items } = read("outbox list", outbox, await this.#run(["outbox", "list"]));
     for (const { id, status } of items) if (status === "failed" && id.split(":")[1] === journal) await this.#run(["outbox", "retry", "--id", id]);
   }
 
   // Entries of a journal changed on this PC that Day One does not have yet. An
   // entry's photos queue apart from its words, under ids that name it too.
   async queued(journal: string): Promise<{ waiting: string[]; refused: string[] }> {
-    const { items } = read(outbox, await this.#run(["outbox", "list"]));
+    const { items } = read("outbox list", outbox, await this.#run(["outbox", "list"]));
     const ours = items.flatMap(({ id, status }) => {
       const [, of, entry] = id.split(":");
       return of === journal && entry ? [{ entry, refused: status === "failed" }] : [];
@@ -145,19 +155,24 @@ export class DayOne {
 // matters, the journal's own entries.
 const synced = z.object({ locked: z.boolean().nullish(), resources: z.array(z.looseObject({ resource: z.string(), status: z.string() })) });
 export function outcomeOf(answer: string, journal: string): "done" | "busy" | "offline" | "skipped" {
-  const { locked, resources } = read(synced, answer);
+  const { locked, resources } = read("sync", synced, answer);
   if (locked) return "busy";
   const fetched = resources.filter(({ resource }) => !resource.startsWith("outbox"));
   if (fetched.every(({ status }) => status === "error")) return "offline";
   return fetched.some(({ resource, status }) => resource === `entries:${journal}` && status === "success") ? "done" : "skipped";
 }
 
-function read<T>(shape: z.ZodType<T>, text: string): T {
+function read<T>(command: string, shape: z.ZodType<T>, text: string): T {
+  let answer: unknown;
   try {
-    return shape.parse(JSON.parse(text));
+    answer = JSON.parse(text);
   } catch {
-    throw new DayOneError(UNKNOWN);
+    throw new DayOneError(UNKNOWN, { command, trouble: "unknown answer", detail: "The answer is not JSON" });
   }
+  const read = shape.safeParse(answer);
+  if (read.success) return read.data;
+  // Where it differs, and nothing of what it said.
+  throw new DayOneError(UNKNOWN, { command, trouble: "unknown answer", detail: read.error.issues.slice(0, 5).map(({ path, message }) => `${path.join(".")}: ${message}`).join("; ") });
 }
 
 // Where the program is: FIELD_RECIPES_DAYONE, or on the PATH. npm puts a script there on
@@ -180,15 +195,15 @@ export function runner(env: Env): Run {
     const program = findDayOne(env);
     if (!program) throw new DayOneError(MISSING);
     const { error, stdout, stderr } = await launch(program, args, { ...passEnv(env, /^(dayone_.*|do_not_track)$/i), DAYONE_NO_UPDATE_NOTIFIER: "1" }, { timeout, input });
-    if (error) throw new DayOneError(wordsFor(error, stderr));
+    if (error) throw errorFor(args.slice(0, args[0] === "sync" ? 1 : 2).join(" "), error, stderr);
     return stdout;
   };
 }
 
-function wordsFor(error: NonNullable<Ran["error"]>, stderr: string): string {
-  if (error.code === "ENOENT") return MISSING;
-  if (error.killed) return "Day One’s command line tool took too long to answer.";
-  if (/auth login|not (signed|logged) in|unauthori[sz]ed/i.test(stderr)) return SIGNED_OUT;
+function errorFor(command: string, error: NonNullable<Ran["error"]>, stderr: string): DayOneError {
+  if (error.code === "ENOENT") return new DayOneError(MISSING);
+  if (error.killed) return new DayOneError("Day One’s command line tool took too long to answer.", { command, trouble: "no answer in time", detail: "" });
+  if (/auth login|not (signed|logged) in|unauthori[sz]ed/i.test(stderr)) return new DayOneError(SIGNED_OUT);
   const last = stderr.trim().split("\n").at(-1)?.trim().slice(0, 200);
-  return last ? `Day One said: ${last}` : "Day One’s command line tool stopped without a word.";
+  return new DayOneError(last ? `Day One said: ${last}` : "Day One’s command line tool stopped without a word.", { command, trouble: "unexpected error", detail: last || `Exit code ${String(error.code)}` });
 }

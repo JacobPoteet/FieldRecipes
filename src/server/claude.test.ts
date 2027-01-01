@@ -70,13 +70,14 @@ describe("asking", () => {
     [answering({ is_error: true, result: "Failed to authenticate. API Error: 401 OAuth token has expired" }), /signed out/, true],
     [answering({ is_error: true, result: "You've hit your usage limit" }), /usage limit/, false],
     [answering({ is_error: false, result: "", structured_output: { uses: [] } }), /did not cover/, false],
-    [answering("nonsense"), /without a word/, false],
+    [answering("nonsense"), /does not know/, false],
+    [async () => ({ error: null, stdout: "", stderr: "" }), /without a word/, false],
   ])("says what went wrong", async (run, words, signedOut) => {
     const error = await new Claude(run).check(recipe).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(ClaudeError);
     expect((error as ClaudeError).message).toMatch(words);
     expect((error as ClaudeError).signedOut).toBe(signedOut);
-    expect((error as ClaudeError).halts).toBe(/signed out|limit/.test((error as ClaudeError).message));
+    expect((error as ClaudeError).halts).toBe(/signed out|limit|does not know/.test((error as ClaudeError).message));
   });
 
   test("a saved token and an API key stay behind, so the sign-in is what runs", () => {

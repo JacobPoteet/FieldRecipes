@@ -21,7 +21,8 @@
     "test": "vitest run",
     "check": "tsc --noEmit",
     "lint": "oxlint",
-    "icon": "node tools/icon.ts"
+    "icon": "node tools/icon.ts",
+    "fault": "node tools/fault.ts"
   },
   "dependencies": {
     "@fontsource-variable/jost": "^6.0.1",

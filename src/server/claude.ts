@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
 import { z } from "zod";
 import { textAt, type Check, type Part, type Slip, type Unlisted, type Use } from "../shared/check.ts";
+import type { Broke, Trouble } from "../shared/faults.ts";
 import { findByName } from "../shared/match.ts";
 import { itemsOf, textOf, type Recipe } from "../shared/recipe.ts";
 import { isNear } from "../shared/small.ts";
@@ -25,9 +26,12 @@ import { launch, openTerminal, passEnv, type Env, type Options, type Ran } from 
 export class ClaudeError extends Error {
   readonly signedOut: boolean;
   readonly halts: boolean;
+  // As on a DayOneError: trouble he cannot put right.
+  readonly broke: Broke | null;
 
-  constructor(message: string, { signedOut = false, halts = signedOut }: { signedOut?: boolean; halts?: boolean } = {}) {
+  constructor(message: string, { signedOut = false, halts = signedOut, trouble, detail = "" }: { signedOut?: boolean; halts?: boolean; trouble?: Trouble; detail?: string } = {}) {
     super(message);
+    this.broke = trouble ? { tool: "Claude Code", command: "a question", trouble, detail } : null;
     this.signedOut = signedOut;
     this.halts = halts;
   }
@@ -104,7 +108,7 @@ export class Claude {
 
   async check(recipe: Recipe, now = Date.now()): Promise<Check> {
     const check = settle(recipe, await this.ask(PROMPT, SCHEMA, written(recipe), answer), now);
-    if (!check) throw new ClaudeError(PARTIAL);
+    if (!check) throw new ClaudeError(PARTIAL, { trouble: "incomplete answer", detail: "It skipped an ingredient" });
     return check;
   }
 
@@ -114,9 +118,11 @@ export class Claude {
     const args = ["-p", "--model", MODEL, "--effort", "low", "--tools", "", "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--output-format", "json", "--json-schema", JSON.stringify(schema), "--system-prompt", prompt];
     const { error, stdout, stderr } = await this.#run(args, { input, timeout: TIMEOUT_MS });
     const said = parse(reply, stdout);
+    // It ran well and its answer is in no shape we know: a new version.
+    if (!error && !said && stdout.trim()) throw new ClaudeError("Claude Code gave an answer Field Recipes does not know.", { halts: true, trouble: "unknown answer", detail: "The answer is not the JSON it was" });
     if (error || !said || said.is_error) throw errorFor(error, said?.result || stderr);
     const read = shape.safeParse(said.structured_output);
-    if (!read.success) throw new ClaudeError(PARTIAL);
+    if (!read.success) throw new ClaudeError(PARTIAL, { trouble: "incomplete answer", detail: read.error.issues.slice(0, 5).map(({ path, message }) => `${path.join(".")}: ${message}`).join("; ") });
     return read.data;
   }
 
@@ -208,11 +214,11 @@ function parse<T>(shape: z.ZodType<T>, text: string): T | null {
 
 function errorFor(error: Ran["error"], said: string): ClaudeError {
   if (error?.code === "ENOENT") return new ClaudeError(MISSING, { halts: true });
-  if (error?.killed) return new ClaudeError("Claude took too long to answer. Try again.");
+  if (error?.killed) return new ClaudeError("Claude took too long to answer. Try again.", { trouble: "no answer in time" });
   if (/authenticat|log ?in|signed out|oauth|api key/i.test(said)) return new ClaudeError(SIGNED_OUT, { signedOut: true });
   if (/usage limit|limit reached|hit your .*limit/i.test(said)) return new ClaudeError("Claude has reached its usage limit for now.", { halts: true });
   const last = said.trim().split("\n").at(-1)?.trim().slice(0, 200);
-  return new ClaudeError(last ? `Claude Code said: ${last}` : "Claude Code stopped without a word.");
+  return new ClaudeError(last ? `Claude Code said: ${last}` : "Claude Code stopped without a word.", { trouble: "unexpected error", detail: last || `Exit code ${String(error?.code)}` });
 }
 
 // FIELD_RECIPES_CLAUDE, or on the PATH, or where its installers put it, since an app
