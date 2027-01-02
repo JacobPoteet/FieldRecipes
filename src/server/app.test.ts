@@ -115,7 +115,7 @@ describe("settings", () => {
     writeFileSync(join(home, "settings.json"), '{"journal":"recipes","sort":"sideways","reversed":true}');
     const one = app();
     const [first] = await Promise.all([post("/api/settings", { extras: ["Core"] }, one), post("/api/settings", { sort: "name" }, one)]);
-    expect(await first!.json()).toEqual({ journal: "recipes", sort: "status", reversed: true, autoSync: true, hideExtras: false, always: ["#Recipe"], sources: ["#MomsRecipe", "#WebRecipe", "#BookRecipe", "#MyRecipe"], extras: ["Core"] });
+    expect(await first!.json()).toEqual({ journal: "recipes", sort: "status", reversed: true, autoSync: true, hideExtras: false, calm: false, always: ["#Recipe"], sources: ["#MomsRecipe", "#WebRecipe", "#BookRecipe", "#MyRecipe"], extras: ["Core"] });
     expect(JSON.parse(readFileSync(join(home, "settings.json"), "utf8"))).toMatchObject({ sort: "name", extras: ["Core"] });
     expect((await post("/api/settings", { sort: "sideways" })).status).toBe(400);
   });

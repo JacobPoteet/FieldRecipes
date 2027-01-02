@@ -1,11 +1,13 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import type { Check, Drafted, Problem } from "../shared/check.ts";
 import { recipeOfDraft, wordsOf, type Answered, type Draft, type Fields } from "../shared/draft.ts";
+import { engravingsOf, evergreenOf } from "../shared/engravings.ts";
 import { byName } from "../shared/match.ts";
 import { itemsOf } from "../shared/recipe.ts";
 import type { Settings } from "../shared/settings.ts";
 import { applied, type Change, type FieldName, type Question } from "../shared/tidy.ts";
 import { api, problemOf } from "./api.ts";
+import { Label } from "./Engraving.tsx";
 import { Interview } from "./Interview.tsx";
 import { Lines } from "./Lines.tsx";
 import { Page } from "./Page.tsx";
@@ -244,7 +246,9 @@ export function DraftPage({ draft, settings, known, saved, onEdit, onFlush, onSe
       {bar}
       {trouble}
       <header>
-        <textarea className="titled" rows={1} aria-label="Title" placeholder="Title" value={draft.title} onChange={(event) => type("title", { title: event.target.value.replace(/\n/g, " ") })} />
+        <Label small top={evergreenOf(draft.id)} drawn={engravingsOf(recipe)}>
+          <textarea className="titled" rows={1} aria-label="Title" placeholder="Title" value={draft.title} onChange={(event) => type("title", { title: event.target.value.replace(/\n/g, " ") })} />
+        </Label>
         {draft.title.trim() && under("title")(draft.title)}
         <dl className="form">
           <div>

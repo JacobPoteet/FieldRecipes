@@ -1,7 +1,9 @@
 import { useEffect, type CSSProperties } from "react";
 import type { Shelved } from "../shared/check.ts";
+import { engravingsOf } from "../shared/engravings.ts";
 import { byName } from "../shared/match.ts";
 import { SCALES, scaleRecipe, type Scale } from "../shared/scale.ts";
+import { Engraving } from "./Engraving.tsx";
 import { Icon } from "./icons.tsx";
 import { amountWidth, Ingredient, Words } from "./Page.tsx";
 import { nameOf } from "./words.ts";
@@ -72,12 +74,19 @@ export function Cook({ recipe: written, cooking, onCooking, onDone }: Props) {
           </button>
         )}
       </div>
-      <h1>{nameOf(recipe)}</h1>
-      {recipe.yields && (
-        <p className="yields">
-          <Words line={[{ text: recipe.yields }]} />
-        </p>
-      )}
+      <div className="named">
+        <div>
+          <h1>{nameOf(recipe)}</h1>
+          {recipe.yields && (
+            <p className="yields">
+              <Words line={[{ text: recipe.yields }]} />
+            </p>
+          )}
+        </div>
+        {engravingsOf(written).map((each, i) => (
+          <Engraving key={each} of={each} side={i ? "right" : "left"} />
+        ))}
+      </div>
       {recipe.intro.map((line, i) => (
         <p key={i}>
           <Words line={line} />

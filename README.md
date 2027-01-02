@@ -4,7 +4,7 @@
 
 **Finds the half-written recipes in your Day One journal, and the ingredients you forgot to use.**
 
-<img alt="An open field notebook. The kraft cover lists recipes, with a mark for what each still needs, and shows that this PC and Day One match. The graph paper page shows a tomato soup recipe with two unused ingredients circled in red pencil" src=".github/notebook.png">
+<img alt="An open field notebook in front of dark pines, with a fox on its top edge. The kraft cover lists recipes, with a mark for what each still needs, and shows that this PC and Day One match. The page shows a tomato soup recipe, its name in a ruled label between a tomato plant and an olive branch, with two unused ingredients circled in red pencil" src=".github/notebook.png">
 
 </div>
 

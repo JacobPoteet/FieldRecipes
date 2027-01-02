@@ -14,6 +14,8 @@ export const settings = z.object({
   autoSync: z.boolean().catch(true),
   // Ingredient groups that are only ideas: what is in one need not be used.
   hideExtras: z.boolean().catch(false),
+  // Firelight that holds still.
+  calm: z.boolean().catch(false),
   // On every new recipe, and the ones that say where a recipe is from.
   always: z.array(z.string()).catch(["#Recipe"]),
   sources: z.array(z.string()).catch(["#MomsRecipe", "#WebRecipe", "#BookRecipe", "#MyRecipe"]),
@@ -23,7 +25,7 @@ export type Settings = z.infer<typeof settings>;
 
 const tags = z.array(z.string().regex(/^#\S+$/).max(100)).max(30);
 export const settingsChange = z
-  .strictObject({ journal: z.string().min(1).max(200), sort: z.enum(SORTS), reversed: z.boolean(), autoSync: z.boolean(), hideExtras: z.boolean(), always: tags, sources: tags, extras: z.array(z.string().trim().min(1).max(60)).max(30) })
+  .strictObject({ journal: z.string().min(1).max(200), sort: z.enum(SORTS), reversed: z.boolean(), autoSync: z.boolean(), hideExtras: z.boolean(), calm: z.boolean(), always: tags, sources: tags, extras: z.array(z.string().trim().min(1).max(60)).max(30) })
   .partial();
 export type SettingsChange = z.infer<typeof settingsChange>;
 

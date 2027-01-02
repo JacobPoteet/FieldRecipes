@@ -56,7 +56,7 @@ async function run(): Promise<void> {
     minHeight: 480,
     show: false,
     title: "Field Recipes",
-    backgroundColor: "#39443c",
+    backgroundColor: "#17100b",
     icon: join(app.getAppPath(), "desktop", "icon.png"),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });

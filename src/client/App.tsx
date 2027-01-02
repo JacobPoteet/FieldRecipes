@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Problem, Shelf, Shelved } from "../shared/check.ts";
 import { draftOf, isBlank, newDraft, type Draft } from "../shared/draft.ts";
 import type { SettingsChange } from "../shared/settings.ts";
 import { tagsIn } from "../shared/tags.ts";
 import { api, problemOf } from "./api.ts";
+import { Camp, Front, Glow, useMood } from "./camp/Camp.tsx";
+import { Leaves, type Turning } from "./camp/leaves.ts";
+import { useOpening } from "./camp/opening.ts";
 import { Contents } from "./Contents.tsx";
 import { Cook, START, type Cooking } from "./Cook.tsx";
 import { DraftPage, type How } from "./DraftPage.tsx";
+import { Label } from "./Engraving.tsx";
 import { Page } from "./Page.tsx";
 import { goRound, uncheckedIn, type Round } from "./rounds.ts";
 import { SettingsPage } from "./SettingsPage.tsx";
@@ -26,6 +30,14 @@ const SYNC_MS = 10 * 60_000;
 // Typing that stops for this long is one step to undo.
 const REST_MS = 1200;
 const TAGGED_MS = 15_000;
+
+// Whether one thing comes before another in the index, which is the way the
+// page turns to it.
+const isBefore = (to: string, from: string | null): boolean => {
+  const entry = (id: string) => document.querySelector(`.cover [data-to="${CSS.escape(id)}"]`);
+  const [there, here] = [entry(to), from === null ? null : entry(from)];
+  return !!there && !!here && (here.compareDocumentPosition(there) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+};
 
 const unfinished = ({ standing }: Shelved) => standing === "empty" || standing === "partial";
 
@@ -52,6 +64,12 @@ export function App() {
   const leave = useCallback(() => setAtStove(null), []);
   const stop = useRef(false);
   const page = useRef<HTMLElement>(null);
+  const air = useRef<HTMLDivElement>(null);
+  const leaves = useMemo(() => new Leaves(), []);
+  const turning = useRef<Turning | null>(null);
+  const shown = useRef<string | null>(null);
+  const mood = useMood(shelf?.settings.calm ?? false);
+  const book = useOpening(shelf !== null || problem !== null);
   // When the shelf was last asked for, and how often something on it changed
   // here: an answer asked for before a change would put the old one back.
   const asked = useRef(0);
@@ -136,11 +154,12 @@ export function App() {
   }, [busy, going, read, sync, shelf]);
 
   const turnTo = useCallback((to: string) => {
+    turning.current = page.current && to !== shown.current ? leaves.take(page.current, isBefore(to, shown.current)) : null;
     history.replaceState(null, "", `#${encodeURIComponent(to)}`);
     setOpen(to);
     setNews((news) => new Set([...news].filter((id) => id !== to)));
     page.current?.scrollTo({ top: 0 });
-  }, []);
+  }, [leaves]);
 
   const putDraft = useCallback((draft: Draft) => {
     typing.put(draft);
@@ -288,20 +307,36 @@ export function App() {
   const known = tagsIn(shelf?.recipes ?? []).map(({ tag }) => tag);
   const recipe = !shelf || own || draft ? null : (shelf.recipes.find(({ id }) => id === open) ?? sectionsOf(shelf.recipes, shelf.settings)[0]?.recipes[0] ?? null);
 
+  const here = own ?? draft?.id ?? recipe?.id ?? null;
+  useLayoutEffect(() => {
+    shown.current = here;
+    if (turning.current && page.current && air.current) leaves.turn(turning.current, page.current, air.current);
+    turning.current = null;
+  }, [here, leaves]);
+
+  const byTheFire = (notebook: ReactNode) => (
+    <>
+      <Camp mood={mood} />
+      {notebook}
+    </>
+  );
   if (recipe && recipe.id === atStove) {
-    return (
-      <div className="book cooking">
+    return byTheFire(
+      <div className={`book cooking ${mood}`}>
+        <div className="cast" aria-hidden="true" />
         <main className="page">
           <Cook recipe={recipe} cooking={cooked[recipe.id] ?? START} onCooking={(cooking) => setCooked({ ...cooked, [recipe.id]: cooking })} onDone={leave} />
         </main>
-      </div>
+        <Glow mood={mood} />
+      </div>,
     );
   }
-  return (
-    <div className="book">
+  return byTheFire(
+    <div className={`book ${mood}`} ref={book}>
+      <Front />
       <Contents
         shelf={shelf}
-        open={own ?? draft?.id ?? recipe?.id ?? null}
+        open={here}
         news={news}
         syncing={{ busy: busy === "syncing", problem: unsynced, onSync: busy === null && !going ? () => void sync() : null }}
         undoing={{ steps, onUndo: back, onRedo: forth }}
@@ -354,14 +389,18 @@ export function App() {
         {shelf?.journal && own === "/snapshots" && <Snapshots shelf={shelf} onOpen={turnTo} />}
         {!shelf && busy && <p className="blank">Reading your recipes.</p>}
       </main>
-    </div>
+      <div className="leaves" ref={air} aria-hidden="true" inert />
+      <Glow mood={mood} />
+    </div>,
   );
 }
 
 function Choose({ shelf, onChoose }: { shelf: Shelf; onChoose: (id: string) => void }) {
   return (
     <section className="choose">
-      <h1>Which journal holds your recipes?</h1>
+      <Label small top="hemlock">
+        <h1>Which journal holds your recipes?</h1>
+      </Label>
       <p>Field Recipes reads only the one you pick.</p>
       <ul>
         {shelf.choices.map(({ id, name }) => (
