@@ -77,6 +77,17 @@ export class Leaves {
     void motion.then(flight.stop);
   }
 
+  // The graphics card builds what a bent leaf needs the first time it draws one,
+  // which took a third of a second in the middle of the first turn. This draws
+  // one early, in a room that cannot be seen.
+  warm(page: HTMLElement, room: HTMLElement): void {
+    const copy = copyOf(page);
+    copy.style.clipPath = "";
+    const sheet = this.#sheet(copy, page.offsetWidth);
+    sheet.bend(0.5);
+    room.append(sheet.node);
+  }
+
   clear(): void {
     for (const flight of this.#flying) flight.stop();
   }

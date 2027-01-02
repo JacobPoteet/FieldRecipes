@@ -1,6 +1,7 @@
 import { animate, type AnimationPlaybackControlsWithThen } from "motion";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { hearth, isStacked, noMotion, stir } from "./hearth.ts";
+import { Leaves } from "./leaves.ts";
 
 // The notebook lands by the fire, its elastic comes off and it opens. Any key
 // or click goes straight to the end.
@@ -9,6 +10,8 @@ import { hearth, isStacked, noMotion, stir } from "./hearth.ts";
 // book shut while the recipes are read.
 const SCENE_MS = 1200;
 const READ_MS = 2500;
+// Frames for the first leaf to be drawn in, behind the cover.
+const WARM_FRAMES = 8;
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 
@@ -71,6 +74,15 @@ export function useOpening(ready: boolean): RefObject<HTMLDivElement | null> {
       stir(1);
       await play(animate(at, { scaleX: [1.035, 1], scaleY: [0.95, 1] }, { type: "spring", duration: 0.34, bounce: 0.55 }));
       await until(() => read.current, READ_MS);
+      if (over) return;
+      const behind = document.createElement("div");
+      behind.className = "leaves behind";
+      behind.style.width = `${narrow - 24}px`;
+      at.append(behind);
+      new Leaves().warm(page, behind);
+      let frames = 0;
+      await until(() => frames++ > WARM_FRAMES, READ_MS);
+      behind.remove();
       if (over) return;
       // The elastic stretches before it lets go.
       await play(animate(strap, { x: [0, 16], scaleX: [1, 0.7] }, { duration: 0.11, ease: "easeOut" }));

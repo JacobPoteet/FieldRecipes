@@ -655,8 +655,13 @@ progress::-webkit-progress-value {
   top: calc(var(--above) * 0.34 + 2px);
   left: 79%;
   height: calc(var(--above) * 0.66);
-  /* Not until the book is under it */
-  opacity: calc(1 - var(--up) * 12);
+  transition: opacity 0.4s;
+}
+
+/* Not until the book is under it */
+.camp:has(~ .opening) .fox {
+  opacity: 0;
+  transition: none;
 }
 
 /* It comes to the light now and then, and goes again */
@@ -1029,6 +1034,12 @@ progress::-webkit-progress-value {
   pointer-events: none;
   perspective: 5200px;
   perspective-origin: 0 45%;
+}
+
+/* Under the shut cover (Leaves.warm) */
+.leaves.behind {
+  z-index: 0;
+  overflow: hidden;
 }
 
 .leaves > * {
