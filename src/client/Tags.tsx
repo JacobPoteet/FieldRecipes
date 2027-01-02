@@ -8,12 +8,18 @@ type Props = { tags: string[]; known: string[]; sources: string[]; onTags: (tags
 // it has one.
 export function Tags({ tags, known, sources, onTags }: Props) {
   const [typed, setTyped] = useState("");
+  // The one he put on last, which lands like a stamp.
+  const [stamped, setStamped] = useState<string | null>(null);
   const source = sourceOf(tags, sources);
   const list = useId();
+  const put = (tag: string) => {
+    setStamped(tag);
+    onTags([...tags, tag], `tag ${nameOfTag(tag)}`);
+  };
   const add = (text: string) => {
     const tag = tagFrom(text, [...tags, ...sources, ...known]);
     setTyped("");
-    if (tag && !tags.includes(tag)) onTags([...tags, tag], `tag ${nameOfTag(tag)}`);
+    if (tag && !tags.includes(tag)) put(tag);
   };
   const remove = (tag: string) => onTags(tags.filter((each) => each !== tag), `untag ${nameOfTag(tag)}`);
   const press = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -25,13 +31,13 @@ export function Tags({ tags, known, sources, onTags }: Props) {
   return (
     <div className="tags">
       {tags.filter((tag) => !sources.includes(tag)).map((tag) => (
-        <button key={tag} type="button" className="tag on" aria-label={`Remove the tag ${nameOfTag(tag)}`} title="Remove" onClick={() => remove(tag)}>
+        <button key={tag} type="button" className={tag === stamped ? "tag on stamped" : "tag on"} aria-label={`Remove the tag ${nameOfTag(tag)}`} title="Remove" onClick={() => remove(tag)}>
           {nameOfTag(tag)}
           <Icon name="cross" />
         </button>
       ))}
       {sources.filter((tag) => source === null || tags.includes(tag)).map((tag) => (
-        <button key={tag} type="button" className={tags.includes(tag) ? "tag on" : "tag"} aria-pressed={tags.includes(tag)} onClick={() => (tags.includes(tag) ? remove(tag) : onTags([...tags, tag], `tag ${nameOfTag(tag)}`))}>
+        <button key={tag} type="button" className={!tags.includes(tag) ? "tag" : tag === stamped ? "tag on stamped" : "tag on"} aria-pressed={tags.includes(tag)} onClick={() => (tags.includes(tag) ? remove(tag) : put(tag))}>
           {nameOfTag(tag)}
         </button>
       ))}

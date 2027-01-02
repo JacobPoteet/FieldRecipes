@@ -132,7 +132,7 @@ export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging, f
                         <button type="button" className="item" {...pointing("item", index)}>
                           <span className="what">
                             {words}
-                            {finding && <Circle />}
+                            {finding && <Circle nth={[...unused.keys()].indexOf(index)} />}
                           </span>
                           <span className={finding ? "where pencil" : "where"}>{stepsOf(check, index, extras[index]!)}</span>
                         </button>
@@ -285,9 +285,10 @@ const Blank = ({ lines }: { lines: number }) => (
 );
 
 // Drawn round an ingredient by hand, whatever its size: the line overshoots
-// where it began and keeps its thickness when stretched.
-const Circle = () => (
-  <svg className="circle" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+// where it began and keeps its thickness when stretched. They are drawn one
+// after another.
+const Circle = ({ nth }: { nth: number }) => (
+  <svg className="circle" style={{ "--nth": Math.min(nth, 6) } as CSSProperties} viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
     <path d="M12 7C34 1 72 1 90 8c10 5 11 18 1 25-17 8-62 8-81 2C-1 30 0 13 16 5 26 1 38 2 46 3" vectorEffect="non-scaling-stroke" />
   </svg>
 );
