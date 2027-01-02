@@ -104,7 +104,7 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onNew,
                 <ul>
                   {drafts.map((draft) => (
                     <li key={draft.id}>
-                      <button type="button" className="entry" aria-current={draft.id === open ? "page" : undefined} onClick={() => onOpen(draft.id)}>
+                      <button type="button" className="entry" data-to={draft.id} aria-current={draft.id === open ? "page" : undefined} onClick={() => onOpen(draft.id)}>
                         <span className="title">{draft.title.trim() || "New recipe"}</span>
                         <Parts missing={recipeOfDraft(draft).missing} />
                       </button>
@@ -130,7 +130,7 @@ export function Contents({ shelf, open, news, checking, syncing, undoing, onNew,
             <ul>
               {recipes.map((recipe) => (
                 <li key={recipe.id}>
-                  <button type="button" className="entry" aria-current={recipe.id === open ? "page" : undefined} onClick={() => onOpen(recipe.id)}>
+                  <button type="button" className="entry" data-to={recipe.id} aria-current={recipe.id === open ? "page" : undefined} onClick={() => onOpen(recipe.id)}>
                     {news.has(recipe.id) && <span className="new" role="img" aria-label="Changed by the last sync" title="Changed by the last sync" />}
                     <span className="title">{nameOf(recipe)}</span>
                     <Aside recipe={recipe} waiting={shelf!.sync.waiting.includes(recipe.id)} refused={shelf!.sync.refused.includes(recipe.id)} />

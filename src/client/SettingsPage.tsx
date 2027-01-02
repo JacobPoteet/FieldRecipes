@@ -3,6 +3,7 @@ import type { Journal, Shelf } from "../shared/check.ts";
 import type { SettingsChange } from "../shared/settings.ts";
 import { nameOfTag, tagFrom } from "../shared/tags.ts";
 import { api, problemOf } from "./api.ts";
+import { Label } from "./Engraving.tsx";
 
 export type OnSettings = (change: SettingsChange, label?: string) => Promise<void>;
 
@@ -23,7 +24,9 @@ export function SettingsPage({ shelf, onSettings }: { shelf: Shelf; onSettings: 
 
   return (
     <article className="settings">
-      <h1>Settings</h1>
+      <Label small top="larch">
+        <h1>Settings</h1>
+      </Label>
       <div>
         <label htmlFor="journal">Recipes journal</label>
         <select id="journal" value={journal?.id ?? ""} onChange={(event) => void set({ journal: event.target.value }, "journal")}>
@@ -57,6 +60,10 @@ export function SettingsPage({ shelf, onSettings }: { shelf: Shelf; onSettings: 
       <div>
         <label htmlFor="always">On every new recipe</label>
         <ListInput id="always" list={settings.always.map(nameOfTag)} onList={(names) => void set({ always: tagsOf(names) }, "tags on new recipes")} />
+      </div>
+      <div>
+        <label htmlFor="calm">Still the firelight</label>
+        <input id="calm" type="checkbox" checked={settings.calm} onChange={(event) => void set({ calm: event.target.checked }, "still the firelight")} />
       </div>
       {problem && (
         <p className="pencil" role="alert">

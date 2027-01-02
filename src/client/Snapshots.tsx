@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Shelf, Snapshot } from "../shared/check.ts";
 import type { RecipeDiff } from "../shared/diff.ts";
 import { api, problemOf } from "./api.ts";
+import { Label } from "./Engraving.tsx";
 
 type Pair = { from: string; to: string };
 
@@ -57,7 +58,9 @@ export function Snapshots({ shelf, onOpen }: { shelf: Shelf; onOpen: (id: string
   const here = new Set(shelf.recipes.map(({ id }) => id));
   return (
     <article className="snapshots">
-      <h1>Snapshots</h1>
+      <Label small top="pinyon">
+        <h1>Snapshots</h1>
+      </Label>
       <form onSubmit={(event) => void take(event)}>
         <input type="text" aria-label="Name for the snapshot" placeholder="Name, if you like" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" />
         <button type="submit" className="press" disabled={taking}>
@@ -74,8 +77,12 @@ export function Snapshots({ shelf, onOpen }: { shelf: Shelf; onOpen: (id: string
         <ol className="taken">
           {all.map(({ id, at, name, changed, count }, i) => (
             <li key={id} className={i >= newer && i <= older ? "between" : undefined}>
-              <input type="radio" name="from" aria-label={`Compare from ${stamp(at)}`} checked={id === from} disabled={i <= newer} onChange={() => setPicked({ from: id, to: to! })} />
-              <input type="radio" name="to" aria-label={`Compare to ${stamp(at)}`} checked={id === to} disabled={older >= 0 && i >= older} onChange={() => setPicked({ from: from!, to: id })} />
+              {all.length > 1 && (
+                <>
+                  <input type="radio" name="from" aria-label={`Compare from ${stamp(at)}`} checked={id === from} disabled={i <= newer} onChange={() => setPicked({ from: id, to: to! })} />
+                  <input type="radio" name="to" aria-label={`Compare to ${stamp(at)}`} checked={id === to} disabled={older >= 0 && i >= older} onChange={() => setPicked({ from: from!, to: id })} />
+                </>
+              )}
               <button type="button" disabled={!all[i + 1]} title="See what changed here" onClick={() => setPicked({ from: all[i + 1]!.id, to: id })}>
                 <time dateTime={new Date(at).toISOString()}>{stamp(at)}</time>
                 <span className="called">{name}</span>
@@ -129,9 +136,11 @@ export function Snapshots({ shelf, onOpen }: { shelf: Shelf; onOpen: (id: string
   );
 }
 
-// The last change there was, up to now.
-function latest(all: readonly Snapshot[]): Pair | null {
-  const from = all[all.findIndex(({ changed }) => changed) + 1] ?? all[1];
+// The last change there was, up to now. One snapshot alone has nothing to be
+// held against.
+export function latest(all: readonly Snapshot[]): Pair | null {
+  const change = all.findIndex(({ changed }) => changed);
+  const from = (change >= 0 && all[change + 1]) || all[1];
   return from ? { from: from.id, to: all[0]!.id } : null;
 }
 

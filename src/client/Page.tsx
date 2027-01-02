@@ -1,10 +1,12 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { openIn, textAt, type Check, type Finding, type Part, type Problem, type Shelved, type Spot } from "../shared/check.ts";
 import { amountIn, figuresIn, remarkIn } from "../shared/amounts.ts";
+import { engravingsOf, evergreenOf } from "../shared/engravings.ts";
 import { isExtra, itemsOf, type Group, type Line } from "../shared/recipe.ts";
 import { without, type Settings } from "../shared/settings.ts";
 import { nameOfTag } from "../shared/tags.ts";
 import { api, problemOf } from "./api.ts";
+import { Label } from "./Engraving.tsx";
 import { Icon } from "./icons.tsx";
 import type { OnSettings } from "./SettingsPage.tsx";
 import { Tags } from "./Tags.tsx";
@@ -27,6 +29,7 @@ export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging, f
   const [held, setHeld] = useState<Pointed | null>(null);
   const pointed = hovered ?? held;
   const { check } = recipe;
+  const asking = useAsking(recipe.id, onCheck);
   const items = itemsOf(recipe);
   const extras = isExtra(recipe);
   const open = openIn(recipe);
@@ -73,20 +76,23 @@ export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging, f
   return (
     <article>
       <header>
-        <div className="titles">
+        <Label top={evergreenOf(recipe.id)} drawn={engravingsOf(recipe)}>
           <h1 className={recipe.title ? undefined : "untitled"}>{recipe.title ? <Words line={[{ text: recipe.title }]} marks={marksOn("title", 0)} /> : nameOf(recipe)}</h1>
+          {recipe.yields && <p className="yields">{recipe.yields}</p>}
+        </Label>
+        <div className="facts">
+          <dl className="form">
+            <Field name="Date">{dayOf(recipe, "long")}</Field>
+            <Field name="Photos">{recipe.photos > 0 ? String(recipe.photos) : null}</Field>
+            {!tagging && <Field name="Tags">{recipe.tags.map(nameOfTag).join(", ")}</Field>}
+          </dl>
+          {check && <AskClaude check={check} clear={open.length === 0} asking={asking} />}
           {onCook && (
             <button type="button" className="press" onClick={onCook}>
               Cook
             </button>
           )}
         </div>
-        <dl className="form">
-          <Field name="Date">{dayOf(recipe, "long")}</Field>
-          <Field name="Yields">{recipe.yields}</Field>
-          <Field name="Photos">{recipe.photos > 0 ? String(recipe.photos) : null}</Field>
-          {!tagging && <Field name="Tags">{recipe.tags.map(nameOfTag).join(", ")}</Field>}
-        </dl>
         {tagging && <Tags tags={recipe.tags} sources={settings.sources} {...tagging} />}
         {(recipe.missing.length > 0 || finishing) && (
           <div className="needs">
@@ -105,7 +111,7 @@ export function Page({ recipe, settings, onCheck, onFine, onSettings, tagging, f
         ))}
       </header>
 
-      {check && <Checked recipe={recipe} check={check} open={open} pointing={pointing} mark={mark} onFine={onFine} onCheck={onCheck} />}
+      {check && <Checked recipe={recipe} check={check} open={open} pointing={pointing} mark={mark} onFine={onFine} asking={asking} />}
 
       <div className="columns">
         <section>
@@ -286,24 +292,21 @@ const Circle = () => (
   </svg>
 );
 
-type CheckedProps = { recipe: Shelved; check: Check; open: Finding[]; pointing: Pointing; mark: (finding: Finding, what: string) => Promise<void>; onFine: OnFine; onCheck: (check: Check) => void };
-
-// What the check found that no ingredient can show for itself.
-function Checked({ recipe, check, open, pointing, mark, onFine, onCheck }: CheckedProps) {
+// Asking Claude to read it, and what stopped that.
+type Asking = { busy: boolean; problem: Problem | null; signing: boolean; ask: () => Promise<void>; signIn: () => Promise<void>; fail: (error: unknown) => void };
+function useAsking(id: string, onCheck: (check: Check) => void): Asking {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [signing, setSigning] = useState(false);
-  const of = (kind: Finding["kind"]) => open.filter((finding) => finding.kind === kind);
-  const [unlisted, slips] = [of("unlisted"), of("slip")];
-
+  const fail = (error: unknown) => setProblem(problemOf(error));
   const ask = async () => {
     setBusy(true);
     setProblem(null);
     setSigning(false);
     try {
-      onCheck(await api.check(recipe.id));
+      onCheck(await api.check(id));
     } catch (error) {
-      setProblem(problemOf(error));
+      fail(error);
     } finally {
       setBusy(false);
     }
@@ -313,12 +316,45 @@ function Checked({ recipe, check, open, pointing, mark, onFine, onCheck }: Check
       await api.signIn();
       setSigning(true);
     } catch (error) {
-      setProblem(problemOf(error));
+      fail(error);
     }
   };
+  return { busy, problem, signing, ask, signIn, fail };
+}
+
+function AskClaude({ check, clear, asking: { busy, problem, signing, ask, signIn } }: { check: Check; clear: boolean; asking: Asking }) {
+  if (problem?.fix === "claude" && !signing) {
+    return (
+      <button type="button" className="press" onClick={() => void signIn()}>
+        Sign in to Claude
+      </button>
+    );
+  }
+  if (check.by === "name" || problem) {
+    return (
+      <button type="button" className="press" disabled={busy} onClick={() => void ask()}>
+        {busy ? "Claude is reading" : "Check with Claude"}
+      </button>
+    );
+  }
+  return (
+    clear && (
+      <p className="passed">
+        <Icon name="tick" /> Checked
+      </p>
+    )
+  );
+}
+
+type CheckedProps = { recipe: Shelved; check: Check; open: Finding[]; pointing: Pointing; mark: (finding: Finding, what: string) => Promise<void>; onFine: OnFine; asking: Asking };
+
+// What the check found that no ingredient can show for itself.
+function Checked({ recipe, check, open, pointing, mark, onFine, asking: { problem, signing, fail } }: CheckedProps) {
+  const of = (kind: Finding["kind"]) => open.filter((finding) => finding.kind === kind);
+  const [unlisted, slips] = [of("unlisted"), of("slip")];
 
   return (
-    <section className="check" aria-live="polite">
+    <section className={unlisted.length + slips.length + recipe.fine.length > 0 || problem ? "check" : "check nothing"} aria-live="polite">
       <dl>
         {unlisted.length > 0 && (
           <div>
@@ -361,24 +397,8 @@ function Checked({ recipe, check, open, pointing, mark, onFine, onCheck }: Check
           </p>
         )}
         {signing && <p>Finish signing in, then check again.</p>}
-        {problem?.fix === "claude" && !signing ? (
-          <button type="button" className="press" onClick={() => void signIn()}>
-            Sign in to Claude
-          </button>
-        ) : (
-          (check.by === "name" || problem) && (
-            <button type="button" className="press" disabled={busy} onClick={() => void ask()}>
-              {busy ? "Claude is reading" : "Check with Claude"}
-            </button>
-          )
-        )}
-        {check.by === "claude" && open.length === 0 && (
-          <p className="passed">
-            <Icon name="tick" /> Checked
-          </p>
-        )}
         {recipe.fine.length > 0 && (
-          <button type="button" className="fine" onClick={() => void onFine([], "show all").catch((error: unknown) => setProblem(problemOf(error)))}>
+          <button type="button" className="fine" onClick={() => void onFine([], "show all").catch(fail)}>
             {recipe.fine.length} marked fine, show
           </button>
         )}
