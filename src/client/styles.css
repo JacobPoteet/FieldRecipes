@@ -22,6 +22,8 @@
   --capitals: "IM Fell Double Pica SC", "IM Fell Double Pica", Georgia, serif;
   --printed: "EB Garamond Variable", Garamond, Georgia, serif;
   --written: var(--printed);
+  /* Goes a little past and comes back */
+  --spring: linear(0, 0.35 9%, 0.83 18%, 1.09 27%, 1.15 34%, 1.1 43%, 1 55%, 0.97 64%, 0.985 78%, 1);
 }
 
 * {
@@ -155,6 +157,37 @@ ol {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--paper);
+}
+
+/* Down under the finger, and back up with a little bounce */
+.press,
+.tool,
+.tag,
+.entry,
+.sort button,
+.box {
+  transition:
+    translate 0.38s var(--spring),
+    scale 0.38s var(--spring);
+}
+
+:is(.press, .tool, .tag, .sort button):active:not(:disabled) {
+  translate: 0 1.5px;
+  scale: 0.95;
+  transition-duration: 0.05s;
+}
+
+.entry:active {
+  scale: 0.985;
+  transition-duration: 0.05s;
+}
+
+/* The calm setting and reduced motion */
+:is(.calm, .still) :is(.press, .tool, .tag, .entry, .sort button, .box, .box path, .ticks, .steps li, input)::before,
+:is(.calm, .still) :is(.press, .tool, .tag, .entry, .sort button, .box, .box path, .ticks, .steps li, input)::after,
+:is(.calm, .still) :is(.press, .tool, .tag, .entry, .sort button, .box, .box path, .ticks) {
+  animation: none !important;
+  transition: none !important;
 }
 
 .press:disabled {
@@ -1417,6 +1450,33 @@ button.item[aria-pressed="true"] .what {
   stroke: var(--pencil);
   stroke-width: 1.75;
   stroke-linecap: round;
+  mask: conic-gradient(from 277deg, #000 var(--round), transparent calc(var(--round) + 2deg)) no-clip;
+  animation: circle 0.42s calc(0.3s + var(--nth) * 0.16s) cubic-bezier(0.5, 0, 0.3, 1) backwards;
+}
+
+/* How far round the pencil has come, from where the line starts */
+@property --round {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 360deg;
+}
+
+@keyframes circle {
+  from {
+    --round: -3deg;
+  }
+}
+
+/* Once the book is open */
+.opening > .page .circle {
+  visibility: hidden;
+  animation: none;
+}
+
+.copy .circle,
+:is(.calm, .still) .circle {
+  mask: none;
+  animation: none;
 }
 
 .steps {
@@ -1585,11 +1645,15 @@ mark {
   display: flex;
   gap: 14px;
   width: 100%;
+  text-decoration: line-through 1.5px transparent;
+  transition:
+    color 0.2s,
+    text-decoration-color 0.25s 0.08s;
 }
 
 .ticks[aria-checked="true"] {
   color: var(--faded);
-  text-decoration: line-through 1.5px;
+  text-decoration-color: currentColor;
 }
 
 /* A box to tick on the printed form */
@@ -1609,22 +1673,63 @@ mark {
   height: 20px;
 }
 
+/* A tick is drawn when he makes it, and gone at once when he takes it back. */
+.box path {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.1;
+  stroke-width: 2.25;
+  transition: stroke-dashoffset 0.08s;
+}
+
+.ticks[aria-checked="true"] .box path {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.24s cubic-bezier(0.4, 0, 0.3, 1);
+}
+
+.ticks:active .box {
+  scale: 0.8;
+  transition-duration: 0.05s;
+}
+
 .cook .steps li {
   padding-left: calc(var(--square) * 1.25);
 }
 
+.cook .steps li {
+  isolation: isolate;
+}
+
 .cook .steps li::before {
+  left: -10px;
+  width: 36px;
   font-size: 25px;
+  text-align: center;
   color: var(--faded);
+  transition: color 0.15s;
+}
+
+/* The mark on the next step springs up on it. */
+.cook .steps li::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: -10px;
+  width: 36px;
+  height: var(--square);
+  border-radius: 3px;
+  background: var(--ink);
+  scale: 0;
+  transition: scale 0.12s;
 }
 
 .cook .steps .next::before {
   color: var(--paper);
-  background: var(--ink);
-  left: -10px;
-  width: 36px;
-  border-radius: 3px;
-  text-align: center;
+}
+
+.cook .steps .next::after {
+  scale: 1;
+  transition: scale 0.42s 0.08s var(--spring);
 }
 
 @media (max-width: 900px) {
@@ -1783,6 +1888,34 @@ mark {
 .tag:hover {
   border-color: var(--ink);
   color: var(--ink);
+}
+
+/* Comes down like a stamp */
+.stamped {
+  animation: stamp 0.34s cubic-bezier(0.3, 0, 0.4, 1);
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.6;
+    rotate: -6deg;
+  }
+
+  40% {
+    opacity: 1;
+    scale: 0.92;
+    rotate: -1.5deg;
+  }
+
+  70% {
+    scale: 1.04;
+  }
+
+  to {
+    scale: 1;
+    rotate: 0deg;
+  }
 }
 
 .tag .icon {
@@ -1978,7 +2111,19 @@ input[type="radio"] {
   border-radius: 50%;
 }
 
-input[type="checkbox"]:checked::before {
+input[type="checkbox"]::before,
+input[type="radio"]::before {
+  scale: 0;
+  transition: scale 0.1s;
+}
+
+input[type="checkbox"]:checked::before,
+input[type="radio"]:checked::before {
+  scale: 1;
+  transition: scale 0.38s var(--spring);
+}
+
+input[type="checkbox"]::before {
   content: "";
   width: 16px;
   height: 16px;
@@ -1986,7 +2131,7 @@ input[type="checkbox"]:checked::before {
   clip-path: polygon(4% 52%, 18% 40%, 38% 62%, 84% 6%, 98% 16%, 42% 94%);
 }
 
-input[type="radio"]:checked::before {
+input[type="radio"]::before {
   content: "";
   width: 8px;
   height: 8px;

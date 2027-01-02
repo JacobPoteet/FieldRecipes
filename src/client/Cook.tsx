@@ -104,7 +104,9 @@ export function Cook({ recipe: written, cooking, onCooking, onDone }: Props) {
                   return (
                     <li key={index}>
                       <button type="button" className="ticks" role="checkbox" aria-checked={items.has(index)} onClick={() => onCooking({ ...cooking, items: turned(items, index) })}>
-                        <span className="box">{items.has(index) && <Icon name="tick" />}</span>
+                        <span className="box">
+                          <Icon name="tick" />
+                        </span>
                         <Ingredient item={item} marks={[]} />
                       </button>
                     </li>
